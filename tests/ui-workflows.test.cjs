@@ -26,3 +26,5 @@ let submitted;context.fetch=async(path,init)=>({ok:true,json:async()=>{if(path==
  await vm.runInContext("unitDetails('a',0)",context);assert.match(node('panel-body').innerHTML,/12345/);assert.match(node('panel-body').innerHTML,/Completeness/);assert.match(node('panel-body').innerHTML,/History/);
  console.log('Collection workflows: quick save targets, bulk selection, duplicate IMEI, missing vs unchecked, nested locations, linked stock and unit details passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+assert.equal(vm.runInContext("matchingSerial({instances:[{serial:'unique'}]})",context),false);
+assert.equal(vm.runInContext("investments([{u:{id:'a',price:20,value:40,currency:'BAM'}}],[{instance_id:'a',cost:2.51,currency:'KM'},{instance_id:'a',cost:3,currency:'EUR'},{instance_id:'b',cost:99}]).map(v=>v.code+v.invested).join(',')",context),'KM2251,EUR300');

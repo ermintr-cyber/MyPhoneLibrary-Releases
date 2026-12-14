@@ -35,7 +35,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html import unescape
 
-VERSION = '1.26.9'
+VERSION = '1.27.0'
 PRODUCT = 'MyPhoneLibrary'
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0,str(BASE))
@@ -260,6 +260,16 @@ class Store:
                 if len(item.get('photos',[]))>100:raise ValueError('Maximum 100 photos per unit.')
                 u['photos']=[image_url(p) for p in item.get('photos',[])]
                 previous=existing.get(u['id'],{})
+                if u['condition']=='Posuđen':
+                    for key in ('borrower','loan_date','loan_due'):
+                        u[key]=str(item.get(key,previous.get(key,'')) or '').strip()[:120]
+                    for key in ('loan_date','loan_due'):
+                        if u[key]:
+                            u[key]=dt.date.fromisoformat(u[key]).isoformat()
+                    if u['loan_due'] and u['loan_due']<u['loan_date']:
+                        raise ValueError('The return date must be on or after the start date.')
+                if previous.get('condition')=='Posuđen' and u['condition']!='Posuđen':
+                    self.log(c,rid,'Loan closed',{key:previous.get(key,'') for key in ('inv','borrower','loan_date','loan_due')})
                 model_keys=('brand','model','alias','type','os','battery','charger','gsm','wiki','released','introduced','note','image','photos','specs','custom','to_check')
                 model_changed=bool(old and any(r.get(k)!=old.get(k) for k in model_keys))
                 unit_changed=bool(previous and any(u.get(k)!=previous.get(k) for k in u))

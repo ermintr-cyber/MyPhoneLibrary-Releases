@@ -1,5 +1,5 @@
 'use strict';
-const UI_VERSION='1.26.9';
+const UI_VERSION='1.27.0';
 const IS_ANDROID_APP=typeof navigator!=='undefined'&&/MyPhoneLibraryAndroid/i.test(navigator.userAgent);
 const BUNDLED_ANDROID_UI=IS_ANDROID_APP&&window.MyPhoneLibraryAndroid?.hasBundledUi?.()===true;
 function androidVersion(){
@@ -226,9 +226,86 @@ function duplicateImeis(candidate){const norm=v=>String(v||'').replace(/[\s-]/g,
  return hits;
 }
 function imeiWarnings(){if(!draft||draft.kind!=='phone')return;readDraft();const hits=duplicateImeis(draft),el=$('imei-warning');if(el){el.innerHTML=hits.length?`<strong>Duplicate IMEI</strong>${hits.map(h=>`<div>${esc(h.imei)} — ${esc(name(h.r))}, inventory ${esc(h.u.inv)||'new unit'} ${h.trash?'(Trash)':''}${!h.local&&!h.trash?` <button type="button" data-action="duplicate-open" data-id="${h.r.id}" data-unit="${h.u.id}">Open existing unit</button>`:''}</div>`).join('')}`:'';el.hidden=!hits.length;}return hits;}
+function investments(rows,repairs){
+ const totals=new Map(),ids=new Set();
+ function currency(code){
+  const key=String(code||'KM').trim().toUpperCase().replace(/^BAM$/,'KM')||'KM';
+  if(!totals.has(key))totals.set(key,{paid:0,repairs:0,value:0});
+  return totals.get(key);
+ }
+ for(const {u} of rows){
+  ids.add(u.id);const v=currency(u.currency);
+  v.paid+=Math.round(100*Number(u.price||0));v.value+=Math.round(100*Number(u.value||0));
+ }
+ for(const repair of repairs)if(ids.has(repair.instance_id)&&Number(repair.cost)>0)
+  currency(repair.currency).repairs+=Math.round(100*Number(repair.cost));
+ return [...totals].map(([code,v])=>({...v,code,invested:v.paid+v.repairs}));
+}
+function costCards(rows){
+ return investments(rows,db.repairs||[]).map(v=>`<div class="ledger-grid">${[['Purchase',v.paid],['Repairs',v.repairs],['Invested',v.invested],['Estimate',v.value]].map(([k,n])=>`<div><small>${k}</small><b>${(n/100).toFixed(2)} ${esc(v.code)}</b></div>`).join('')}</div>`).join('');
+}
+function collectionChart(rows,label,group){
+ const counts=new Map();
+ for(const row of rows){const k=group(row)||'Unknown';counts.set(k,(counts.get(k)||0)+1);}
+ const sorted=[...counts].sort((a,b)=>b[1]-a[1]);
+ return `<section><h3>${label}</h3>${sorted.map(([k,n])=>`<div class="ledger-bar"><span>${esc(k)}</span><progress value="${n}" max="${sorted[0][1]}"></progress><b>${n}</b></div>`).join('')}</section>`;
+}
+function collectionRows(){
+ return db.records.filter(r=>r.kind==='phone').flatMap(r=>r.instances.map((u,i)=>({u,r,i})).filter(({u})=>ACTIVE.includes(u.condition)));
+}
+function libraryReport(){
+ const rows=collectionRows();
+ const links=rows.map(({u,r,i})=>({u,r,link:`<button class="link" data-action="unit-details" data-id="${r.id}" data-index="${i}">${esc(name(r))} · #${esc(u.inv)}</button>`}));
+ const loans=links.filter(x=>x.u.condition==='Posuđen');
+ const gaps=links.map(({u,r,link})=>{
+  const missing=[!u.photos?.length&&'unit photo',!u.location&&'location',!u.color&&'colour',!u.imei&&!u.serial&&'identifier',!u.value&&'valuation',!r.released&&!r.introduced&&'year'].filter(Boolean);
+  return missing.length?`<p>${link} · ${missing.join(', ')}</p>`:'';
+ }).filter(Boolean);
+ panel('Collection overview',`<div class="actions"><strong>${rows.length} phones</strong><button class="primary" data-action="collection-print">Photo catalogue · Print / Save PDF</button></div>
+ <p class="subtle">In collection and on loan. Recorded costs in each currency, without conversion. Unfilled amounts count as zero.</p>${costCards(rows)}
+ <div class="ledger-charts">${collectionChart(rows,'Manufacturer',({r})=>r.brand)}${collectionChart(rows,'Release year',({r})=>String(r.released||r.introduced).match(/(?:19|20)\d\d/)?.[0])}${collectionChart(rows,'Condition',({u})=>enumLabel(u.state))}</div>
+ <h3>On loan · ${loans.length}</h3>${loans.map(({u,link})=>`<p>${link} · ${esc(u.borrower||'Borrower unknown')} · ${esc(u.loan_date||'Date unknown')} → ${esc(u.loan_due||'Open')}</p>`).join('')}
+ <details open><summary>Missing data or photos · ${gaps.length}</summary>${gaps.join('')}</details>`,{kind:'overview'});
+}
+function unitLoan(r,u,index){
+ if(!ACTIVE.includes(u.condition))return '';
+ const onLoan=u.condition==='Posuđen';
+ return `<details class="unit-loan" ${onLoan?'open':''}><summary>${onLoan?'On loan · '+esc(u.borrower||'Add borrower'):'Lend this phone'}</summary>
+ <div class="ledger-grid"><label>Borrower<input id="borrower" maxlength="120" value="${esc(u.borrower||'')}"></label>
+ <label>From<input id="loan-date" type="date" value="${esc(u.loan_date||new Date().toLocaleDateString('sv-SE'))}"></label>
+ <label>Due back<input id="loan-due" type="date" value="${esc(u.loan_due||'')}"></label>
+ <button data-action="save-loan" data-id="${r.id}" data-index="${index}">Save loan</button>
+ ${onLoan?`<button data-action="return-loan" data-id="${r.id}" data-index="${index}">Mark returned</button>`:''}</div></details>`;
+}
+async function changeLoan(id,index,returned){
+ const r=clone(record(id)),u=r.instances[index];
+ if(!returned&&(!$('borrower').value.trim()||!$('loan-date').value))throw Error('Enter the borrower and start date.');
+ Object.assign(u,{condition:returned?'U kolekciji':'Posuđen',borrower:$('borrower').value.trim(),loan_date:$('loan-date').value,loan_due:$('loan-due').value});
+ await api('/api/record',{record:r,rev:r.rev});await refresh();await unitDetails(id,index);toast(returned?'Phone returned.':'Loan saved.');
+}
+async function printCollection(){
+ if($('photo-catalogue'))return;
+ const root=document.createElement('section');root.id='photo-catalogue';
+ const rows=collectionRows();
+ root.innerHTML=`<h1>My Phone Library</h1><p>${rows.length} phones · ${new Date().toLocaleDateString()}</p>`+rows.map(({u,r})=>{
+  const src=u.photos?.[0]||r.image||r.photos?.[0];
+  return `<article>${src?`<img src="${esc(src)}" alt="Photo unavailable">`:'<span>No photo</span>'}<div><h2>${esc(name(r))} · #${esc(u.inv)}</h2><p>${[r.released||r.introduced,u.alias||r.alias,u.edition,u.color,u.memory,u.os||r.os,u.firmware].filter(Boolean).map(esc).join(' · ')}</p><p>${esc(enumLabel(u.state))} · ${esc(enumLabel(u.condition))}</p></div></article>`;
+ }).join('');
+ document.body.append(root);
+ try{
+  const loaded=await Promise.allSettled([...root.querySelectorAll('img')].map(img=>img.decode()));
+  if(loaded.some(x=>x.status==='rejected')&&!confirm('Some photos are unavailable. Continue printing?'))return;
+  window.print();
+ }finally{root.remove();}
+}
+function matchingSerial(r){
+ const values=new Set((r.instances||[]).filter(u=>!u.id&&u.serial?.trim()).map(u=>normalizeSearch(u.serial)));
+ return values.size&&db.records.some(other=>other.kind==='phone'&&other.instances.some(u=>u.serial&&values.has(normalizeSearch(u.serial))));
+}
+
 async function unitDetails(id,index){const r=record(id),u=r?.instances[index];if(!u)return;const history=await api('/api/history?id='+encodeURIComponent(id));const effective=k=>u[k]||r[k]||'—';
  const pairs=[['Brand',r.brand],['Model',r.model],['Inventory number',u.inv],['Model number / Variant',effective('alias')],['Type code',effective('type')],['Product code',u.product_code],['Color',u.color],['Edition',enumLabel(u.edition)],['Operating system',effective('os')],['Firmware',u.firmware],['Memory',u.memory],['Battery',[r.battery,...batteryAlternatives(r.battery).map(x=>x.name+' (compatible)')].filter(Boolean).join(' · ')],['Charger',r.charger],['IMEI',u.imei],['IMEI 2',u.imei2],['Serial number',u.serial],['Condition',enumLabel(u.state)],['Location',u.location],['Purchased',displayPurchaseDate(u.purchase_date)],['Source',u.source],['Purchase price',u.price+' '+amountCurrency(u)],['Estimated value',u.value+' '+amountCurrency(u)]];
- panel(name(r)+' · '+(u.inv||'Unit'),`<div class="actions"><button data-action="edit-unit" data-id="${id}" data-index="${index}">Edit unit</button><button data-action="copy-unit" data-id="${id}" data-index="${index}">Copy unit</button></div><div class="gallery">${(u.photos?.length?u.photos:[r.image,...r.photos||[]]).filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Phone photo" data-action="photo" data-url="${esc(src)}">`).join('')}</div><div class="unit-detail-grid">${pairs.map(([k,v])=>`<div><small>${k}</small><strong>${esc(v)||'—'}</strong></div>`).join('')}</div><h3>Completeness</h3>${completenessHTML(u)}<h3>Links</h3>${['gsm','wiki'].map(k=>{const v=u[k]||r[k];return v?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${k==='gsm'?'GSMArena':'Wikipedia'} ↗</a>`:'';}).join(' · ')}<h3>Notes</h3><p class="detail-note">${esc(u.note)||'No unit notes.'}</p><h3>Repairs</h3>${db.repairs.filter(x=>x.instance_id===u.id).map(x=>`<p>${esc(x.at)} · ${esc(enumLabel(x.status))} · ${esc(x.note)}</p>`).join('')||'<p>No repairs recorded.</p>'}<h3>History</h3><p class="subtle">Model history includes changes to its individual units.</p>${history.slice(0,30).map(x=>`<p>${esc(x.at)} · ${esc(enumLabel(x.action))}</p>`).join('')}`,{kind:'unit'});
+ panel(name(r)+' · '+(u.inv||'Unit'),`${costCards([{u,r}])}${unitLoan(r,u,index)}<div class="actions"><button data-action="edit-unit" data-id="${id}" data-index="${index}">Edit unit</button><button data-action="copy-unit" data-id="${id}" data-index="${index}">Copy unit</button></div><div class="gallery">${(u.photos?.length?u.photos:[r.image,...r.photos||[]]).filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Phone photo" data-action="photo" data-url="${esc(src)}">`).join('')}</div><div class="unit-detail-grid">${pairs.map(([k,v])=>`<div><small>${k}</small><strong>${esc(v)||'—'}</strong></div>`).join('')}</div><h3>Completeness</h3>${completenessHTML(u)}<h3>Links</h3>${['gsm','wiki'].map(k=>{const v=u[k]||r[k];return v?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${k==='gsm'?'GSMArena':'Wikipedia'} ↗</a>`:'';}).join(' · ')}<h3>Notes</h3><p class="detail-note">${esc(u.note)||'No unit notes.'}</p><h3>Repairs</h3>${db.repairs.filter(x=>x.instance_id===u.id).map(x=>`<p>${esc(x.at)} · ${esc(enumLabel(x.status))} · ${esc(x.note)}</p>`).join('')||'<p>No repairs recorded.</p>'}<h3>History</h3><p class="subtle">Model history includes changes to its individual units.</p>${history.slice(0,30).map(x=>`<p>${esc(x.at)} · ${esc(enumLabel(x.action))}</p>`).join('')}`,{kind:'unit'});
 }
 function value(r,key){const us=live(r);switch(key){
  case 'product_code':return unique(us.map(u=>u.product_code)).join(', ');
@@ -332,7 +409,7 @@ document.addEventListener('focusout',e=>{if(!pinnedNote&&e.target.closest?.('.no
 document.addEventListener('click',e=>{if(!e.target.closest?.('.note-icon'))hideNotePopup();});
 function copyModel(id){if(phoneDraft&&!confirm('Replace the saved phone draft with this model?'))return;draft=clone(record(id));delete draft.id;delete draft.rev;draft.model='';draft.declared_qty=0;draft.instances=draft.kind==='phone'?[blankUnit()]:[];draft.quantity=0;draft.reserved=0;mode=draft.kind==='phone'?'add':'part';phoneDraft=null;dirty=true;editorRender(0);$('editor').showModal();toast('Copy ready. Enter a different model name.');}
 function unitImage(r,u){const own=(u.photos||[])[0],src=own||r.image||(r.photos||[])[0];return src?`<img class="thumb" src="${esc(src)}" alt="${esc(u.inv)}" title="${own?'Unit photo':'Model catalog image'}" data-action="photo" data-url="${esc(src)}">${own?`<small>${u.photos.length} ${u.photos.length===1?'photo':'photos'}</small>`:'<small>Catalog</small>'}`:'<span class="thumb-placeholder" aria-label="No photo">▯</span>';}
-function copyUnit(id,index){if(phoneDraft&&!confirm('Replace the saved phone draft with this copy?'))return;phoneDraft=null;mode='add';draft=clone(record(id));addUnit=clone(draft.instances[index]);for(const key of ['id','inv','imei','imei2','serial','checked_complete','checked_at','verification_action'])delete addUnit[key];addUnit.inv=nextInventoryNumber();addUnit.photos=[];draft.instances.push(addUnit);dirty=true;editorRender(draft.instances.length-1);$('editor').showModal();$('editor').scrollTop=0;toast('Copy ready. Enter the IMEI and review the new unit details.');}
+function copyUnit(id,index){if(phoneDraft&&!confirm('Replace the saved phone draft with this copy?'))return;phoneDraft=null;mode='add';draft=clone(record(id));addUnit=clone(draft.instances[index]);for(const key of ['borrower','loan_date','loan_due','id','inv','imei','imei2','serial','checked_complete','checked_at','verification_action'])delete addUnit[key];if(addUnit.condition==='Posuđen')addUnit.condition='U kolekciji';addUnit.inv=nextInventoryNumber();addUnit.photos=[];draft.instances.push(addUnit);dirty=true;editorRender(draft.instances.length-1);$('editor').showModal();$('editor').scrollTop=0;toast('Copy ready. Enter the IMEI and review the new unit details.');}
 function unitTiles(r){return `<div class="unit-list">${(r.instances||[]).map((u,i)=>`<article class="unit-line"><div class="unit-photo">${unitImage(r,u)}</div><div class="unit-overview">${selectionBox(r,u)}<strong>${esc(u.inv)}</strong>${checkSummary(r,u)}<span>${catalogLink('color',u.color)} · ${esc(enumLabel(u.edition))||'Standard'}</span></div><div><small>Condition</small>${stateHTML(u.state)}<small>${esc(enumLabel(u.condition))}</small></div><div><small>IMEI</small>${u.imei?esc(u.imei.slice(0,3)+'••••'+u.imei.slice(-4)):'—'}</div><div><small>Box / battery</small>${triLabel(u.box)} / ${triLabel(u.battery_present)}</div><div><small>Location</small>${catalogLink('location',u.location)}</div><div class="unit-actions">${actionButton(r,i)}</div></article>`).join('')||'<p>No units yet.</p>'}</div>`;}
 function modelActions(r,showAcquire=true){return `<div class="row-actions">${showAcquire?acquireButton(r):''}<button class="primary" data-action="add-existing" data-id="${r.id}">+ Add another</button><button data-action="repairs" data-id="${r.id}">Repairs</button><button data-action="labels" data-id="${r.id}">QR labels</button><button data-action="history" data-id="${r.id}">History</button>${actionButton(r)}</div>`;}
 function unitCell(r,u,i,key){return checkCell(r,u,key,rawUnitCell(r,u,i,key));}
@@ -764,12 +841,15 @@ document.addEventListener('click',async event=>{
  try{
  document.querySelectorAll('.row-menu').forEach(m=>m.hidePopover?.());
  if(quickEdit&&!['quick-start','quick-save','quick-cancel','combo-toggle','combo-select'].includes(action)){if(!confirm('Discard the unsaved cell change?'))return;quickEdit=null;render();}
- const leavesPanel=['review-checks','saved-filters','locations','compare-units','unit-details','location-contents','bulk-edit','nav-view','settings','catalogs','catalog-list','catalog-item','catalog-new','add-phone','add-part','trash','backups','inventory','columns','custom-fields','password','update-info','import','export'];
+ const leavesPanel=['library-report','review-checks','saved-filters','locations','compare-units','unit-details','location-contents','bulk-edit','nav-view','settings','catalogs','catalog-list','catalog-item','catalog-new','add-phone','add-part','trash','backups','inventory','columns','custom-fields','password','update-info','import','export'];
  if($('panel').open&&leavesPanel.includes(action)){
   if(!allowPanelLeave())return;panelDirty=false;
   if(['nav-view','add-phone','add-part'].includes(action)){$('panel').close();panelRoute=null;}
  }
  switch(action){
+ case 'library-report':libraryReport();break;
+ case 'collection-print':await printCollection();break;
+ case 'save-loan':case 'return-loan':await changeLoan(id,Number(target.dataset.index),action==='return-loan');break;
  case 'quick-start':startQuick(target);break;
  case 'quick-save':await saveQuick();break;
  case 'quick-cancel':quickEdit=null;render();break;
@@ -934,7 +1014,7 @@ document.addEventListener('change',async e=>{const el=e.target;try{
  }catch(error){toast(error.message);if($('editor').open)$('editor-error').textContent=error.message;}
 });
 function prepareNextPhone(saved,previous){phoneDraft=null;draft=clone(saved);mode='add';const u=blankUnit();for(const k of ['color','edition','alias','type','os','gsm','wiki','memory'])if(previous[k])u[k]=previous[k];draft.instances.push(u);addUnit=u;dirty=false;editorRender(draft.instances.length-1);$('editor').scrollTop=0;}
-$('record-form').addEventListener('submit',async e=>{e.preventDefault();if(uploadCount){toast('Photos are still uploading.');return;}if(!validateCombos($('editor-content'))||!validatePurchaseDates())return;readDraft();if(mode==='acquire'&&!ACTIVE.includes(draft.instances[editorUnitIndex]?.condition)){$('editor-error').textContent='Choose In collection or On loan for the acquired phone.';return;}if(e.submitter?.id!=='complete-save'&&draft.instances[editorUnitIndex]?.verification_action==='complete')delete draft.instances[editorUnitIndex].verification_action;if(e.submitter?.id==='complete-save'){const u=draft.instances[editorUnitIndex];if(!u||checkFields(draft).length||checkFields(u).length){$('editor-error').textContent='Resolve all model and phone To check fields first.';return;}u.verification_action='complete';}const duplicates=imeiWarnings()||[];if(duplicates.length&&!confirm('Duplicate IMEI detected. Review the warning above. Save anyway?'))return;const another=e.submitter?.id==='save-add-another',previous=clone(draft.instances[editorUnitIndex]||{});$('record-save').disabled=true;$('save-add-another').disabled=true;$('complete-save').disabled=true;try{const r=await api('/api/record',{record:draft,rev:draft.rev});removeDraft();await refresh();if(mode==='add')phoneDraft=null;dirty=false;expanded.add(r.id);render();if(another){prepareNextPhone(r,previous);toast('Phone saved. Ready for the next unit.');}else{$('editor').close();draft=null;toast('Phone / record saved.');}}catch(error){$('editor-error').textContent=error.message;}finally{$('record-save').disabled=false;$('save-add-another').disabled=false;$('complete-save').disabled=false;}});
+$('record-form').addEventListener('submit',async e=>{e.preventDefault();if(uploadCount){toast('Photos are still uploading.');return;}if(!validateCombos($('editor-content'))||!validatePurchaseDates())return;readDraft();if(mode==='acquire'&&!ACTIVE.includes(draft.instances[editorUnitIndex]?.condition)){$('editor-error').textContent='Choose In collection or On loan for the acquired phone.';return;}if(e.submitter?.id!=='complete-save'&&draft.instances[editorUnitIndex]?.verification_action==='complete')delete draft.instances[editorUnitIndex].verification_action;if(e.submitter?.id==='complete-save'){const u=draft.instances[editorUnitIndex];if(!u||checkFields(draft).length||checkFields(u).length){$('editor-error').textContent='Resolve all model and phone To check fields first.';return;}u.verification_action='complete';}if(draft.kind==='phone'&&matchingSerial(draft)&&!confirm('This serial number is already in the collection. Save another unit?'))return;const duplicates=imeiWarnings()||[];if(duplicates.length&&!confirm('Duplicate IMEI detected. Review the warning above. Save anyway?'))return;const another=e.submitter?.id==='save-add-another',previous=clone(draft.instances[editorUnitIndex]||{});$('record-save').disabled=true;$('save-add-another').disabled=true;$('complete-save').disabled=true;try{const r=await api('/api/record',{record:draft,rev:draft.rev});removeDraft();await refresh();if(mode==='add')phoneDraft=null;dirty=false;expanded.add(r.id);render();if(another){prepareNextPhone(r,previous);toast('Phone saved. Ready for the next unit.');}else{$('editor').close();draft=null;toast('Phone / record saved.');}}catch(error){$('editor-error').textContent=error.message;}finally{$('record-save').disabled=false;$('save-add-another').disabled=false;$('complete-save').disabled=false;}});
 $('login-form').addEventListener('submit',async e=>{e.preventDefault();$('login-error').textContent='';$('login-submit').disabled=true;try{await api($('login-form').dataset.setup==='true'?'/api/setup':'/api/login',{password:$('password').value,remember:$('remember-me').checked});$('password').value='';window.MyPhoneLibraryAndroid?.sessionChanged?.();await boot();}catch(error){$('login-error').textContent=error.message;}finally{$('login-submit').disabled=false;}});
 $('editor-content').addEventListener('input',e=>{dirty=true;preserveDraft();if(e.target?.dataset?.r==='model')refreshBatterySuggestions();});
 $('editor-content').addEventListener('change',()=>{dirty=true;preserveDraft();});

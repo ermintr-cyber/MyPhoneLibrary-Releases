@@ -156,3 +156,15 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(len(self.store.records()),1);self.assertEqual(len(self.store.records()[0]['instances']),2)
 
 if __name__=='__main__':unittest.main(verbosity=2)
+
+class LoanTests(unittest.TestCase):
+    def test_loan_dates_return_and_conflict(self):
+        with tempfile.TemporaryDirectory() as root:
+            db=Store(root)
+            r=db.save_record({'kind':'phone','brand':'A','model':'B','instances':[{'condition':'Posuđen','borrower':'AB','loan_date':'2026-12-10'}]})
+            self.assertEqual(Store(root).all_data()['records'][0]['instances'][0]['borrower'],'AB')
+            r['instances'][0]['loan_due']='2026-11-23'
+            with self.assertRaises(ValueError):db.save_record(r,r['rev'])
+            r['instances'][0]['condition']='U kolekciji'
+            self.assertNotIn('borrower',db.save_record(r,r['rev'])['instances'][0])
+            with self.assertRaises(Conflict):db.save_record(r,r['rev'])
