@@ -238,13 +238,12 @@ dialog.settings-page .dialog-header{padding:20px 26px 4px;border:0;background:tr
 .unit-fields h3{overflow-wrap:anywhere}
 
 .ledger-grid,.ledger-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;margin-block:16px;align-items:end}
-.ledger-grid>div,.ledger-charts>section,.unit-loan{padding:16px;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid #8793aa38;border-radius:16px;overflow-wrap:anywhere}
+.ledger-grid>div,.ledger-charts>section{padding:16px;background:color-mix(in srgb,currentColor 5%,transparent);border:1px solid #8793aa38;border-radius:16px;overflow-wrap:anywhere}
 .ledger-grid b{display:block;font-size:1.14rem;font-variant-numeric:tabular-nums;margin-top:6px}
 .ledger-grid>div:nth-child(3){background:#3887ec23}
 .ledger-charts{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));align-items:start}
 .ledger-bar{display:grid;grid-template-columns:1fr 1fr 32px;align-items:center;gap:10px;margin:8px 0}
 .ledger-bar progress{width:100%;accent-color:#479bea;height:10px}
-.unit-loan{margin-bottom:16px}.unit-loan summary{cursor:pointer}
 #photo-catalogue{display:none}
 @media print{
  body:has(#photo-catalogue),html:has(#photo-catalogue){display:block!important;height:auto!important;overflow:visible!important;background:white!important}

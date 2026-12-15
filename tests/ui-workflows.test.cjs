@@ -24,6 +24,18 @@ let submitted;context.fetch=async(path,init)=>({ok:true,json:async()=>{if(path==
 (async()=>{
  vm.runInContext("quickEdit={record_id:'a',unit_id:'u2',rev:3,key:'color'}",context);node('quick-value').value='Blue';await vm.runInContext('saveQuick()',context);assert.equal(submitted.changes.color,'Blue');assert.equal(submitted.targets[0].unit_id,'u2');assert.equal(vm.runInContext('quickEdit',context),null);
  await vm.runInContext("unitDetails('a',0)",context);assert.match(node('panel-body').innerHTML,/12345/);assert.match(node('panel-body').innerHTML,/Completeness/);assert.match(node('panel-body').innerHTML,/History/);
+ assert.doesNotMatch(node('panel-body').innerHTML,/Lend this phone|Borrower|Mark returned|save-loan|return-loan/i);
+ assert.match(node('panel-body').innerHTML,/edit-unit/);
+ vm.runInContext("Object.assign(db.records[0].instances[1],{condition:'Posuđen',borrower:'Old borrower',price:30});libraryReport()",context);
+ const report=node('panel-body').innerHTML;
+ assert.match(report,/2 phones/);
+ assert.match(report,/30.00 KM/);
+ assert.match(report,/Missing data or photos/);
+ assert.match(report,/collection-print/);
+ assert.doesNotMatch(report,/on loan|old borrower|lend this phone/i);
+ vm.runInContext("db.inventories=[{id:'i',expected:{u2:{inv:'2',model:'N73',condition:'Posuđen'}},found:{}}];inventoryPanel('i')",context);
+ assert.match(node('panel-body').innerHTML,/N73/);
+ assert.doesNotMatch(node('panel-body').innerHTML,/loan|borrower/i);
  console.log('Collection workflows: quick save targets, bulk selection, duplicate IMEI, missing vs unchecked, nested locations, linked stock and unit details passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});
 assert.equal(vm.runInContext("matchingSerial({instances:[{serial:'unique'}]})",context),false);

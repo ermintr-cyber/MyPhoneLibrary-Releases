@@ -85,7 +85,8 @@ class ReliabilityTests(unittest.TestCase):
             {'location': 'Shelf A'}, {'location': 'Box 1', 'condition': 'Posuđen'},
             {'location': 'Box 1', 'condition': 'Prodan'}, {'location': 'Other'},
         ])
-        self.store.save_record(phone, phone['rev'])
+        # A legacy unit restored from an export still counts in nested inventory.
+        self.store.save_record(phone, phone['rev'], importing=True)
         nested = self.store.inventory({'location': ' room '})
         self.assertEqual(len(nested['expected']), 3)
         direct = self.store.inventory({'location': 'Room', 'include_sublocations': False})

@@ -35,7 +35,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html import unescape
 
-VERSION = '1.27.0'
+VERSION = '1.27.1'
 PRODUCT = 'MyPhoneLibrary'
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0,str(BASE))
@@ -260,9 +260,14 @@ class Store:
                 if len(item.get('photos',[]))>100:raise ValueError('Maximum 100 photos per unit.')
                 u['photos']=[image_url(p) for p in item.get('photos',[])]
                 previous=existing.get(u['id'],{})
+                # Read old exports without dropping units, costs or historical metadata.
                 if u['condition']=='Posuđen':
+                    if not importing and previous.get('condition')!='Posuđen':
+                        raise ValueError('Unsupported ownership status. Reload the collection and select In collection.')
                     for key in ('borrower','loan_date','loan_due'):
                         u[key]=str(item.get(key,previous.get(key,'')) or '').strip()[:120]
+                        if not importing and u[key]!=previous.get(key,''):
+                            raise ValueError('Legacy ownership details are read-only.')
                     for key in ('loan_date','loan_due'):
                         if u[key]:
                             u[key]=dt.date.fromisoformat(u[key]).isoformat()

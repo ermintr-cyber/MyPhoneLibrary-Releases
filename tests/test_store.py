@@ -157,13 +157,24 @@ class HTTPTests(unittest.TestCase):
 
 if __name__=='__main__':unittest.main(verbosity=2)
 
-class LoanTests(unittest.TestCase):
-    def test_loan_dates_return_and_conflict(self):
+class LegacyOwnershipTests(unittest.TestCase):
+    def test_import_preserves_legacy_status_but_new_loans_are_not_accepted(self):
         with tempfile.TemporaryDirectory() as root:
             db=Store(root)
-            r=db.save_record({'kind':'phone','brand':'A','model':'B','instances':[{'condition':'Posuđen','borrower':'AB','loan_date':'2026-12-10'}]})
+            legacy={'kind':'phone','brand':'A','model':'B','instances':[{'condition':'Posuđen','borrower':'AB','loan_date':'2026-12-10','price':30}]}
+            with self.assertRaisesRegex(ValueError, 'Unsupported ownership'):
+                db.save_record(legacy)
+            bad=copy.deepcopy(legacy)
+            bad['instances'][0]['loan_due']='2026-11-23'
+            with self.assertRaisesRegex(ValueError, 'return date'):
+                db.save_record(bad, importing=True)
+            r=db.save_record(legacy, importing=True)
+            r['instances'][0]['color']='Silver'
+            r=db.save_record(r,r['rev'])
+            self.assertEqual(r['instances'][0]['price'],30)
+            self.assertEqual(r['instances'][0]['condition'],'Posuđen')
             self.assertEqual(Store(root).all_data()['records'][0]['instances'][0]['borrower'],'AB')
-            r['instances'][0]['loan_due']='2026-11-23'
+            r['instances'][0]['loan_due']='2026-12-11'
             with self.assertRaises(ValueError):db.save_record(r,r['rev'])
             r['instances'][0]['condition']='U kolekciji'
             self.assertNotIn('borrower',db.save_record(r,r['rev'])['instances'][0])
