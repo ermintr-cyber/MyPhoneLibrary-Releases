@@ -253,3 +253,26 @@ dialog.settings-page .dialog-header{padding:20px 26px 4px;border:0;background:tr
  #photo-catalogue img,#photo-catalogue span{width:32mm;height:35mm;object-fit:contain}
  #photo-catalogue h2{font-size:14pt}
 }
+body:has(#panel[open][data-page="overview"]) .sidebar button.active{background:none;box-shadow:none;color:var(--muted)}
+body:has(#panel[open][data-page="overview"]) .sidebar [data-action="library-report"]{box-shadow:inset 3px 0 var(--accent);background:linear-gradient(90deg,var(--accent-soft),transparent);color:var(--text)}
+.ledger-grid,.ledger-charts{align-items:stretch}
+.ledger-grid small{display:flex;align-items:center;gap:9px}
+.ledger-grid svg{color:var(--accent)}
+.ledger-grid>div:nth-child(3) svg{color:#6cb6ff}
+.ledger-bar progress{min-width:0}
+.unit-gaps,.unit-groups section,.unit-extras section{min-width:0;overflow-wrap:anywhere;padding:16px;border-radius:16px;border:1px solid #8793aa38;background:color-mix(in srgb,currentColor 4%,transparent)}
+.unit-gaps summary{cursor:pointer;font-weight:600}
+.unit-gaps p{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;margin:0;padding:12px 0;border-bottom:1px solid #8793aa28}
+.unit-gaps p:last-child{border:0;padding-bottom:0}
+.unit-overview,.unit-groups,.unit-extras{display:grid;gap:14px}
+.unit-overview{grid-template-columns:clamp(165px,19vw,280px) minmax(0,1fr);margin:16px 0;align-items:start}
+.unit-overview:not(:has(img)){grid-template-columns:1fr}
+.unit-overview .gallery:empty{display:none}
+.unit-overview .gallery{margin:0;justify-content:center}
+.unit-overview .gallery img:first-child{width:100%;height:clamp(180px,20vw,315px);padding:12px;border-radius:15px;box-sizing:border-box}
+.unit-groups{grid-template-columns:repeat(auto-fit,minmax(min(365px,100%),1fr))}
+.unit-groups .unit-detail-grid{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));margin:12px 0 0}
+.unit-extras{grid-template-columns:repeat(auto-fit,minmax(min(310px,100%),1fr))}
+.unit-extras h3:not(:first-child){margin-top:18px}
+.accessories-unchecked{display:block;margin-top:4px}
+@media(max-width:690px){.unit-overview{grid-template-columns:minmax(0,1fr)}.unit-overview .gallery img:first-child{height:228px}.ledger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ledger-grid>div{padding:12px}}

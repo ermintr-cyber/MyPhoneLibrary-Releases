@@ -32,6 +32,12 @@ let submitted;context.fetch=async(path,init)=>({ok:true,json:async()=>{if(path==
  assert.match(report,/30.00 KM/);
  assert.match(report,/Missing data or photos/);
  assert.match(report,/collection-print/);
+ const timeline=vm.runInContext("collectionChart(['2009','2007','2009','2005'],'Release year',x=>x)",context);
+ assert.ok(timeline.indexOf('2005')<timeline.indexOf('2007')&&timeline.indexOf('2007')<timeline.indexOf('2009'));
+ assert.equal(timeline.match(/max="2"/g).length,3);
+ assert.equal(vm.runInContext("historyDate('2026-09-25T11:30:00')",context),'25.09.2026. 11:30');
+ assert.match(vm.runInContext("completenessHTML({})",context),/Not checked<\/span> <small/);
+ assert.match(report,/<svg aria-hidden/);
  assert.doesNotMatch(report,/on loan|old borrower|lend this phone/i);
  vm.runInContext("db.inventories=[{id:'i',expected:{u2:{inv:'2',model:'N73',condition:'Posuđen'}},found:{}}];inventoryPanel('i')",context);
  assert.match(node('panel-body').innerHTML,/N73/);

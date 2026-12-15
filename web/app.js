@@ -1,5 +1,5 @@
 'use strict';
-const UI_VERSION='1.27.1';
+const UI_VERSION='1.28.0';
 const IS_ANDROID_APP=typeof navigator!=='undefined'&&/MyPhoneLibraryAndroid/i.test(navigator.userAgent);
 const BUNDLED_ANDROID_UI=IS_ANDROID_APP&&window.MyPhoneLibraryAndroid?.hasBundledUi?.()===true;
 function androidVersion(){
@@ -200,7 +200,7 @@ function shownUnits(r){return (r.instances||[]).filter(u=>currentView==='review'
 const unitFields={color:'Color',edition:'Edition',location:'Location',state:'Working condition',condition:'Ownership status',box:'Box',battery_present:'Battery',charger_present:'Charger',manual:'Manual',headphones:'Headphones',os:'Operating system'};
 const accessoryFields=['battery_present','charger_present','box','manual','headphones'];
 function completeness(u){return {missing:accessoryFields.filter(k=>u[k]===false),unknown:accessoryFields.filter(k=>u[k]==null)};}
-function completenessHTML(u){const c=completeness(u);return `<span class="${c.missing.length?'error':c.unknown.length?'muted':'good'}">${c.missing.length?'Missing: '+c.missing.map(k=>unitFields[k]).join(', '):c.unknown.length?'Not checked':'Complete'}</span>${c.unknown.length?`<small>Unchecked: ${esc(c.unknown.map(k=>unitFields[k]).join(', '))}</small>`:''}`;}
+function completenessHTML(u){const c=completeness(u);return `<span class="${c.missing.length?'error':c.unknown.length?'muted':'good'}">${c.missing.length?'Missing: '+c.missing.map(k=>unitFields[k]).join(', '):c.unknown.length?'Not checked':'Complete'}</span>${c.unknown.length?` <small class="accessories-unchecked">Unchecked: ${esc(c.unknown.map(k=>unitFields[k]).join(', '))}</small>`:''}`;}
 function selectionBox(r,u=null){const units=u?[u]:shownUnits(r);return units.length?`<input type="checkbox" aria-label="Select ${u?'unit '+esc(u.inv):'all units of '+esc(name(r))}" data-select-record="${r.id}" ${u?`data-select-unit="${u.id}"`:''} ${units.every(x=>selectedUnits.has(x.id))?'checked':''}>`:'';}
 function quickButton(r,u,i,key,label){return `<button class="link quick-edit" data-action="quick-start" data-id="${r.id}" data-index="${i}" data-field="${key}" title="Edit ${esc(unitFields[key])}">${label||'—'}</button>`;}
 function unitControl(key,value,id){const tri=accessoryFields.includes(key),choices=tri?[["null","Not checked"],["true","Yes"],["false","No"]]:key==='state'?opts.state.map(v=>[v,enumLabel(v)]):key==='condition'?opts.condition.map(v=>[v,enumLabel(v)]):null;
@@ -242,14 +242,21 @@ function investments(rows,repairs){
   currency(repair.currency).repairs+=Math.round(100*Number(repair.cost));
  return [...totals].map(([code,v])=>({...v,code,invested:v.paid+v.repairs}));
 }
+function costIcon(name){
+ const d={Purchase:'M3 4h3l3 12h10l2-8H7M9 20h1m8 0h1',Repairs:'M14 7l3 3 4-4a6 6 0 0 1-8 8l-7 7-3-3 7-7a6 6 0 0 1 8-8z',Invested:'M3 20h18M6 16v-4m6 4V9m6 7V5',Estimate:'M3 9l5-5h8l5 5-9 11zM3 9h18M9 9l3 11 3-11'}[name];
+ return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+}
 function costCards(rows){
- return investments(rows,db.repairs||[]).map(v=>`<div class="ledger-grid">${[['Purchase',v.paid],['Repairs',v.repairs],['Invested',v.invested],['Estimate',v.value]].map(([k,n])=>`<div><small>${k}</small><b>${(n/100).toFixed(2)} ${esc(v.code)}</b></div>`).join('')}</div>`).join('');
+ return investments(rows,db.repairs||[]).map(v=>`<div class="ledger-grid">${[['Purchase',v.paid],['Repairs',v.repairs],['Invested',v.invested],['Estimate',v.value]].map(([k,n])=>`<div><small>${costIcon(k)}${k}</small><b>${(n/100).toFixed(2)} ${esc(v.code)}</b></div>`).join('')}</div>`).join('');
 }
 function collectionChart(rows,label,group){
  const counts=new Map();
  for(const row of rows){const k=group(row)||'Unknown';counts.set(k,(counts.get(k)||0)+1);}
- const sorted=[...counts].sort((a,b)=>b[1]-a[1]);
- return `<section><h3>${label}</h3>${sorted.map(([k,n])=>`<div class="ledger-bar"><span>${esc(k)}</span><progress value="${n}" max="${sorted[0][1]}"></progress><b>${n}</b></div>`).join('')}</section>`;
+ const sorted=[...counts].sort((a,b)=>label==='Release year'
+  ? (Number(a[0])||Infinity)-(Number(b[0])||Infinity)
+  : b[1]-a[1]||String(a[0]).localeCompare(String(b[0])));
+ const peak=sorted.reduce((m,entry)=>Math.max(m,entry[1]),1);
+ return `<section><h3>${label}</h3>${sorted.map(([k,n])=>`<div class="ledger-bar"><span>${esc(k)}</span><progress value="${n}" max="${peak}"></progress><b>${n}</b></div>`).join('')}</section>`;
 }
 function collectionRows(){
  return db.records.filter(r=>r.kind==='phone').flatMap(r=>r.instances.map((u,i)=>({u,r,i})).filter(({u})=>ACTIVE.includes(u.condition)));
@@ -264,7 +271,7 @@ function libraryReport(){
  panel('Collection overview',`<div class="actions"><strong>${rows.length} phones</strong><button class="primary" data-action="collection-print">Photo catalogue · Print / Save PDF</button></div>
  <p class="subtle">Recorded costs in each currency, without conversion. Unfilled amounts count as zero.</p>${costCards(rows)}
  <div class="ledger-charts">${collectionChart(rows,'Manufacturer',({r})=>r.brand)}${collectionChart(rows,'Release year',({r})=>String(r.released||r.introduced).match(/(?:19|20)\d\d/)?.[0])}${collectionChart(rows,'Condition',({u})=>enumLabel(u.state))}</div>
- <details open><summary>Missing data or photos · ${gaps.length}</summary>${gaps.join('')}</details>`,{kind:'overview'});
+ <details class="unit-gaps" open><summary>Missing data or photos · ${gaps.length}</summary>${gaps.join('')}</details>`,{kind:'overview'});
 }
 async function printCollection(){
  if($('photo-catalogue'))return;
@@ -286,9 +293,15 @@ function matchingSerial(r){
  return values.size&&db.records.some(other=>other.kind==='phone'&&other.instances.some(u=>u.serial&&values.has(normalizeSearch(u.serial))));
 }
 
+function historyDate(value){
+ if(!value||!/^\d{4}-\d{2}-\d{2}T/.test(value))return displayPurchaseDate(value);
+ const t=new Date(value),two=n=>String(n).padStart(2,'0');
+ if(!Number.isFinite(t.getTime()))return value;
+ return `${two(t.getDate())}.${two(t.getMonth()+1)}.${t.getFullYear()}. ${two(t.getHours())}:${two(t.getMinutes())}`;
+}
 async function unitDetails(id,index){const r=record(id),u=r?.instances[index];if(!u)return;const history=await api('/api/history?id='+encodeURIComponent(id));const effective=k=>u[k]||r[k]||'—';
  const pairs=[['Brand',r.brand],['Model',r.model],['Inventory number',u.inv],['Model number / Variant',effective('alias')],['Type code',effective('type')],['Product code',u.product_code],['Color',u.color],['Edition',enumLabel(u.edition)],['Operating system',effective('os')],['Firmware',u.firmware],['Memory',u.memory],['Battery',[r.battery,...batteryAlternatives(r.battery).map(x=>x.name+' (compatible)')].filter(Boolean).join(' · ')],['Charger',r.charger],['IMEI',u.imei],['IMEI 2',u.imei2],['Serial number',u.serial],['Condition',enumLabel(u.state)],['Location',u.location],['Purchased',displayPurchaseDate(u.purchase_date)],['Source',u.source],['Purchase price',u.price+' '+amountCurrency(u)],['Estimated value',u.value+' '+amountCurrency(u)]];
- panel(name(r)+' · '+(u.inv||'Unit'),`${costCards([{u,r}])}<div class="actions"><button data-action="edit-unit" data-id="${id}" data-index="${index}">Edit unit</button><button data-action="copy-unit" data-id="${id}" data-index="${index}">Copy unit</button></div><div class="gallery">${(u.photos?.length?u.photos:[r.image,...r.photos||[]]).filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Phone photo" data-action="photo" data-url="${esc(src)}">`).join('')}</div><div class="unit-detail-grid">${pairs.map(([k,v])=>`<div><small>${k}</small><strong>${esc(v)||'—'}</strong></div>`).join('')}</div><h3>Completeness</h3>${completenessHTML(u)}<h3>Links</h3>${['gsm','wiki'].map(k=>{const v=u[k]||r[k];return v?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${k==='gsm'?'GSMArena':'Wikipedia'} ↗</a>`:'';}).join(' · ')}<h3>Notes</h3><p class="detail-note">${esc(u.note)||'No unit notes.'}</p><h3>Repairs</h3>${db.repairs.filter(x=>x.instance_id===u.id).map(x=>`<p>${esc(x.at)} · ${esc(enumLabel(x.status))} · ${esc(x.note)}</p>`).join('')||'<p>No repairs recorded.</p>'}<h3>History</h3><p class="subtle">Model history includes changes to its individual units.</p>${history.slice(0,30).map(x=>`<p>${esc(x.at)} · ${esc(enumLabel(x.action))}</p>`).join('')}`,{kind:'unit'});
+ panel(name(r)+' · '+(u.inv||'Unit'),`${costCards([{u,r}])}<div class="actions"><button data-action="edit-unit" data-id="${id}" data-index="${index}">Edit unit</button><button data-action="copy-unit" data-id="${id}" data-index="${index}">Copy unit</button></div><div class="unit-overview"><div class="gallery">${(u.photos?.length?u.photos:[r.image,...r.photos||[]]).filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Phone photo" data-action="photo" data-url="${esc(src)}">`).join('')}</div><div class="unit-groups">${[['Identity',0,8],['Specifications',8,13],['Identifiers',13,16],['Condition and purchase',16,pairs.length]].map(([label,start,end])=>`<section><h3>${label}</h3><div class="unit-detail-grid">${pairs.slice(start,end).map(([k,v])=>`<div><small>${k}</small><strong>${esc(v)||'—'}</strong></div>`).join('')}</div></section>`).join('')}</div></div><div class="unit-extras"><section><h3>Completeness</h3>${completenessHTML(u)}<h3>Links</h3>${['gsm','wiki'].map(k=>{const v=u[k]||r[k];return v?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${k==='gsm'?'GSMArena':'Wikipedia'} ↗</a>`:'';}).join(' · ')}</section><section><h3>Notes</h3><p class="detail-note">${esc(u.note)||'No unit notes.'}</p><h3>Repairs</h3>${db.repairs.filter(x=>x.instance_id===u.id).map(x=>`<p>${esc(historyDate(x.at))} · ${esc(enumLabel(x.status))} · ${esc(x.note)}</p>`).join('')||'<p>No repairs recorded.</p>'}</section><section><h3>History</h3><p class="subtle">Model history includes changes to its individual units.</p>${history.slice(0,30).map(x=>`<p>${esc(historyDate(x.at))} · ${esc(enumLabel(x.action))}</p>`).join('')}</section></div>`,{kind:'unit'});
 }
 function value(r,key){const us=live(r);switch(key){
  case 'product_code':return unique(us.map(u=>u.product_code)).join(', ');
@@ -679,7 +692,7 @@ function customHTML(f,v){let control;const attr=`data-custom="${esc(f.id)}"`;
 function panel(title,html,route=null){
  const el=$('panel');if(el.open)el.close();el.querySelector('.dialog-notice')?.remove();el.classList.remove('settings-page');el.querySelector('[data-action="toggle-sidebar"]')?.toggleAttribute('hidden',!route);
  if(catalogReturn)html='<div class="actions"><button data-action="return-phone">← Return to phone</button></div>'+html;
- panelRoute=route;panelDirty=false;$('panel-title').textContent=title;$('panel-body').innerHTML=html;
+ el.setAttribute('data-page',route?.kind||'');panelRoute=route;panelDirty=false;$('panel-title').textContent=title;$('panel-body').innerHTML=html;
  if(route){el.classList.add('settings-page');el.show();}else el.showModal();
 }
 function allowPanelLeave(){return !panelDirty||confirm('Discard unsaved settings or catalog changes?');}
@@ -798,7 +811,7 @@ function historyChanges(data){
  if('before' in data||'after' in data)walk(data.before,data.after,'');
  return result.length?'<ul>'+result.join('')+'</ul>':'';
 }
-async function historyPanel(id){const history=await api('/api/history?id='+id);panel('Change history',history.map(h=>`<details class="setting-row" style="display:block"><summary>${esc(h.action)} · ${esc(h.at)}</summary>${historyChanges(JSON.parse(h.data))}<details><summary>Details</summary><pre class="pre">${esc(JSON.stringify(JSON.parse(h.data),null,2))}</pre></details></details>`).join('')||'<p>No records yet.</p>');}
+async function historyPanel(id){const history=await api('/api/history?id='+id);panel('Change history',history.map(h=>`<details class="setting-row" style="display:block"><summary>${esc(h.action)} · ${esc(historyDate(h.at))}</summary>${historyChanges(JSON.parse(h.data))}<details><summary>Details</summary><pre class="pre">${esc(JSON.stringify(JSON.parse(h.data),null,2))}</pre></details></details>`).join('')||'<p>No records yet.</p>');}
 function trashPanel(){panel('Trash',`<p class="subtle">Records are retained and can be restored. Inventory numbers are released. Restore reuses the old number if available, otherwise assigns a new one. Permanent deletion removes the collection entry; historical audit records and backups are retained.</p><div class="settings-list">${db.trash.map(r=>`<div class="setting-row"><span>${esc(name(r))} · ${r._unit_parent?'Phone #'+esc(r.instances[0]?.previous_inv||'')+' (individual)':r.kind==='phone'?(r.instances||[]).length+' units':'part'}</span><div class="actions"><button data-action="untrash" data-id="${r.id}">Restore</button><button class="danger" data-action="purge" data-id="${r.id}">Delete permanently</button></div></div>`).join('')||'<p>Trash is empty.</p>'}</div>`);}
 function updateContents(){
  if(IS_ANDROID_APP)return `<div class="about-rows"><div><span>Android app</span><strong>${esc(androidVersion())||'Unknown'}</strong></div><div><span>Android interface</span><strong>${UI_VERSION}</strong></div><div><span>Windows server</span><strong>${esc(db.version)}</strong></div><div><span>Update channel</span><strong>Android · manual checks</strong></div></div><h3 class="settings-group-title">Android updates</h3><div class="actions"><button class="primary" data-action="check-update">Check for Android updates</button><a id="android-download" hidden target="_blank" rel="noopener noreferrer">Download Android APK</a></div><p id="update-result" class="hint" role="status">Android updates are installed on this phone. Your collection stays on the server.</p>`;
