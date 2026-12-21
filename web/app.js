@@ -1,5 +1,5 @@
 'use strict';
-const UI_VERSION='1.28.0';
+const UI_VERSION='2.0.0';
 const IS_ANDROID_APP=typeof navigator!=='undefined'&&/MyPhoneLibraryAndroid/i.test(navigator.userAgent);
 const BUNDLED_ANDROID_UI=IS_ANDROID_APP&&window.MyPhoneLibraryAndroid?.hasBundledUi?.()===true;
 function androidVersion(){
@@ -299,10 +299,96 @@ function historyDate(value){
  if(!Number.isFinite(t.getTime()))return value;
  return `${two(t.getDate())}.${two(t.getMonth()+1)}.${t.getFullYear()}. ${two(t.getHours())}:${two(t.getMinutes())}`;
 }
-async function unitDetails(id,index){const r=record(id),u=r?.instances[index];if(!u)return;const history=await api('/api/history?id='+encodeURIComponent(id));const effective=k=>u[k]||r[k]||'—';
- const pairs=[['Brand',r.brand],['Model',r.model],['Inventory number',u.inv],['Model number / Variant',effective('alias')],['Type code',effective('type')],['Product code',u.product_code],['Color',u.color],['Edition',enumLabel(u.edition)],['Operating system',effective('os')],['Firmware',u.firmware],['Memory',u.memory],['Battery',[r.battery,...batteryAlternatives(r.battery).map(x=>x.name+' (compatible)')].filter(Boolean).join(' · ')],['Charger',r.charger],['IMEI',u.imei],['IMEI 2',u.imei2],['Serial number',u.serial],['Condition',enumLabel(u.state)],['Location',u.location],['Purchased',displayPurchaseDate(u.purchase_date)],['Source',u.source],['Purchase price',u.price+' '+amountCurrency(u)],['Estimated value',u.value+' '+amountCurrency(u)]];
- panel(name(r)+' · '+(u.inv||'Unit'),`${costCards([{u,r}])}<div class="actions"><button data-action="edit-unit" data-id="${id}" data-index="${index}">Edit unit</button><button data-action="copy-unit" data-id="${id}" data-index="${index}">Copy unit</button></div><div class="unit-overview"><div class="gallery">${(u.photos?.length?u.photos:[r.image,...r.photos||[]]).filter(Boolean).map(src=>`<img src="${esc(src)}" alt="Phone photo" data-action="photo" data-url="${esc(src)}">`).join('')}</div><div class="unit-groups">${[['Identity',0,8],['Specifications',8,13],['Identifiers',13,16],['Condition and purchase',16,pairs.length]].map(([label,start,end])=>`<section><h3>${label}</h3><div class="unit-detail-grid">${pairs.slice(start,end).map(([k,v])=>`<div><small>${k}</small><strong>${esc(v)||'—'}</strong></div>`).join('')}</div></section>`).join('')}</div></div><div class="unit-extras"><section><h3>Completeness</h3>${completenessHTML(u)}<h3>Links</h3>${['gsm','wiki'].map(k=>{const v=u[k]||r[k];return v?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${k==='gsm'?'GSMArena':'Wikipedia'} ↗</a>`:'';}).join(' · ')}</section><section><h3>Notes</h3><p class="detail-note">${esc(u.note)||'No unit notes.'}</p><h3>Repairs</h3>${db.repairs.filter(x=>x.instance_id===u.id).map(x=>`<p>${esc(historyDate(x.at))} · ${esc(enumLabel(x.status))} · ${esc(x.note)}</p>`).join('')||'<p>No repairs recorded.</p>'}</section><section><h3>History</h3><p class="subtle">Model history includes changes to its individual units.</p>${history.slice(0,30).map(x=>`<p>${esc(historyDate(x.at))} · ${esc(enumLabel(x.action))}</p>`).join('')}</section></div>`,{kind:'unit'});
+function detailPhotos(photos,own,title){
+ if(!photos.length)return '';
+ const controls=photos.length>1?`<button type="button" data-slide="-1" aria-label="Previous photo">‹</button><span aria-live="polite" class="pd-count">1 / ${photos.length}</span><button type="button" data-slide="1" aria-label="Next photo">›</button>`:'';
+ const alt=esc(title+' · 1 / '+photos.length);
+ return `<div class="pd-album">
+  <button type="button" class="pd-cover" aria-label="Enlarge photo"><img src="${esc(photos[0])}" alt="${alt}"><span>${own?'My photo':'Catalog'}</span><b aria-hidden="true">⤢</b></button>
+  ${controls?`<div class="pd-slider">${controls}</div><div class="pd-strip">${photos.map((src,i)=>`<button type="button" data-pick-photo="${i}" aria-pressed="${!i}" aria-label="Select photo ${i+1}"><img src="${esc(src)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}
+  <dialog class="pd-light" aria-label="Photo viewer"><img alt=""><div class="pd-slider">${controls}<button type="button" class="pd-back">Close ✕</button></div></dialog>
+ </div>`;
 }
+function bindDetailPhotos(photos,title){
+ const album=$('panel-body').querySelector('.pd-album');if(!album)return;
+ const viewer=album.querySelector('.pd-light'),cover=album.querySelector('.pd-cover img'),large=viewer.querySelector('img');
+ const buttons=album.querySelectorAll('[data-pick-photo]');
+ let pos=0;
+ function select(i){
+  pos=(i+photos.length)%photos.length;
+  const count=(pos+1)+' / '+photos.length;
+  for(const image of viewer.open?[cover,large]:[cover]){
+   if(image.getAttribute('src')!==photos[pos])image.src=photos[pos];
+   image.alt=title+' · '+count;
+  }
+  for(const node of album.querySelectorAll('.pd-count'))node.textContent=count;
+  buttons.forEach((btn,n)=>btn.setAttribute('aria-pressed',String(n===pos)));
+  const strip=album.querySelector('.pd-strip'),thumb=buttons[pos];
+  if(thumb)strip.scrollLeft=thumb.offsetLeft-(strip.clientWidth-thumb.offsetWidth)/2;
+ }
+ album.addEventListener('click',e=>{
+  const button=e.target.closest('button');if(!button)return;
+  if(button.matches('.pd-cover')){viewer.showModal();select(pos);}
+  else if(button.matches('.pd-back'))viewer.close();
+  else if(button.dataset.slide)select(pos+Number(button.dataset.slide));
+  else if(button.dataset.pickPhoto!=null)select(Number(button.dataset.pickPhoto));
+ });
+ album.addEventListener('keydown',e=>{
+  if(viewer.open&&e.key==='Escape'){e.stopPropagation();e.preventDefault();viewer.close();return;}
+  if(photos.length>1&&['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();select(pos+(e.key==='ArrowLeft'?-1:1));
+   if(e.target.hasAttribute('data-pick-photo'))buttons[pos].focus({preventScroll:true});
+  }
+ });
+ viewer.addEventListener('close',()=>large.removeAttribute('src'));
+}
+async function unitDetails(id,index){
+ const r=record(id),u=r?.instances[index];if(!u)return;
+ const history=await api('/api/history?id='+encodeURIComponent(id));
+ const effective=k=>u[k]||r[k];
+ const repairs=(db.repairs||[]).filter(x=>x.instance_id===u.id);
+ const own=(u.photos||[]).filter(Boolean);
+ const photos=[...new Set(own.length?own:[r.image,...(r.photos||[])].filter(Boolean))];
+ const title=name(r)+' · '+(u.inv||'Unit');
+ const amount=n=>n==null||n===''?'':n+' '+amountCurrency(u);
+ const fields=rows=>`<dl class="pd-fields">${rows.map(([key,v])=>`<div><dt>${key}</dt><dd>${esc(v)||'—'}</dd></div>`).join('')}</dl>`;
+ const basics=[['Brand',r.brand],['Model',r.model],['Inventory number',u.inv],['Model number / Variant',effective('alias')],['Type code',effective('type')],['Product code',u.product_code],['Color',u.color],['Edition',enumLabel(u.edition)]];
+ const specs=[['Operating system',effective('os')],['Firmware',u.firmware],['Memory',u.memory],['Battery',[r.battery,...batteryAlternatives(r.battery).map(x=>x.name+' (compatible)')].filter(Boolean).join(' · ')],['Charger',r.charger]];
+ const ids=[['IMEI',u.imei],['IMEI 2',u.imei2],['Serial number',u.serial]];
+ const purchase=[['Condition',enumLabel(u.state)],['Location',u.location],['Purchased',displayPurchaseDate(u.purchase_date)],['Source',u.source],['Purchase price',amount(u.price)],['Estimated value',amount(u.value)]];
+ const links=['gsm','wiki'].map(k=>{
+  const v=effective(k);
+  return /^https?:\/\//i.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${k==='gsm'?'GSMArena':'Wikipedia'} ↗</a>`:'';
+ }).filter(Boolean).join(' · ');
+ const service=repairs.map(x=>`<li><div><b>${esc(enumLabel(x.status))}</b><small>${esc(historyDate(x.at))}</small></div>${x.note?`<p>${esc(x.note)}</p>`:''}${x.cost!=null&&x.cost!==''?`<strong>${esc(x.cost)} ${esc(x.currency)}</strong>`:''}</li>`).join('');
+ const log=history.slice(0,30).map(x=>`<li><div><b>${esc(enumLabel(x.action))}</b><small>${esc(historyDate(x.at))}</small></div></li>`).join('');
+ const attrs=`data-id="${esc(id)}" data-index="${Number(index)}"`;
+ panel(title,`<article class="pd-page">
+  <div class="pd-top"><div>${unitSummary(u)}<span>${esc([u.color,u.location].filter(Boolean).join(' · '))}</span></div>
+   <div><button type="button" class="primary" data-action="edit-unit" ${attrs}>Edit unit</button><button type="button" data-action="copy-unit" ${attrs}>Copy unit</button></div>
+  </div>
+  <div class="pd-hero${photos.length?'':' pd-no-photo'}">${detailPhotos(photos,own.length,title)}
+   <div class="pd-main"><section><h3>Identity</h3>${fields(basics)}</section><section><h3>Specifications</h3>${fields(specs)}</section></div>
+  </div>
+  ${costCards([{u,r}])}
+  <div class="pd-lower">
+   <div>
+    <details><summary>Identifiers</summary>${fields(ids)}</details>
+    <details><summary>Condition and purchase</summary>${fields(purchase)}</details>
+    <section><h3>Completeness</h3>${completenessHTML(u)}${links?`<h3>Links</h3>${links}`:''}</section>
+   </div>
+   <div>
+    <section><h3>Notes</h3><p class="detail-note">${esc(u.note)||'No unit notes.'}</p></section>
+    <details ${repairs.length?'open':''}><summary>Repairs · ${repairs.length}</summary>${service?`<ul>${service}</ul>`:'<p>No repairs recorded.</p>'}</details>
+    <details><summary>History</summary><p class="subtle">Model history includes changes to its individual units.</p><ul>${log}</ul></details>
+   </div>
+  </div>
+ </article>`,{kind:'unit'});
+ $('panel-body').scrollTop=0;
+ $('panel').scrollTop=0;
+ bindDetailPhotos(photos,title);
+}
+
 function value(r,key){const us=live(r);switch(key){
  case 'product_code':return unique(us.map(u=>u.product_code)).join(', ');
  case 'inv':return us.map(u=>u.inv).join(', ');
@@ -786,18 +872,39 @@ function matchModel(){
  if(mode==='wish'){if(match){draft=clone(match);draft.wishlist=true;editorRender();dirty=true;}return;}
  const unit=clone(addUnit);draft=match?clone(match):Object.assign(newRecord(),{brand:b,model:m});draft.instances.push(unit);if(isWanted(draft)&&!draft.instances.some(u=>u.condition==='Wanted'))draft.wishlist=false;addUnit=unit;editorRender(draft.instances.length-1);dirty=true;
 }
-function unitHTML(u,i,open){return `
+function unitHTML(u,i,open,referenceFields=""){return `
 ${field('Inventory number (blank = automatic)','inv',u.inv,{index:i})}${field('Color','color',u.color,{index:i,list:'options-color'})}${field('Edition','edition',u.edition,{index:i,list:'options-edition'})}
+${referenceFields}
 ${field('IMEI','imei',u.imei,{index:i})}
 ${field('Product code','product_code',u.product_code,{index:i})}${field('Memory variant','memory',u.memory,{index:i})}${field('Installed firmware / OS','firmware',u.firmware,{index:i})}
+<h4 class="span-all pf-divider">Condition and storage</h4>
 ${field('Working condition','state',u.state,{index:i,choices:opts.state})}${field('Cosmetic condition','rating',u.rating,{index:i,choices:[[0,'Not rated'],[1,'★ 1 / 5'],[2,'★★ 2 / 5'],[3,'★★★ 3 / 5'],[4,'★★★★ 4 / 5'],[5,'★★★★★ 5 / 5']]})}${field('Location','location',u.location,{index:i,list:'options-location'})}
 ${field('Purpose','purpose',u.purpose,{index:i,choices:opts.purpose})}<label class="check"><input type="checkbox" data-u="for_parts" data-index="${i}" ${forParts(u)?'checked':''}>For parts / donor phone</label>${field('Ownership status','condition',u.condition,{index:i,choices:opts.condition})}
+<h4 class="span-all pf-divider" tabindex="-1" id="pf-accessories">Box and accessories</h4>
 ${triField('Box','box',u.box,i)}${triField('Battery included','battery_present',u.battery_present,i)}${triField('Charger included','charger_present',u.charger_present,i)}${triField('Manual','manual',u.manual,i)}${triField('Headphones','headphones',u.headphones,i)}${triField('Box IMEI matches','matching_box',u.matching_box,i)}
+<h4 class="span-all pf-divider" tabindex="-1" id="pf-purchase">Purchase and value</h4>
 ${field('Acquisition date (dd.mm.yyyy)','purchase_date',u.purchase_date,{index:i,type:'date'})}${field('Purchased from / source','source',u.source,{index:i})}${field('Lock status','lock',u.lock||'Nepoznato',{index:i,choices:opts.lock})}
 ${field('Purchase price ('+amountCurrency(u)+')','price',u.price||0,{index:i,type:'number'})}${field('Estimated value ('+amountCurrency(u)+')','value',u.value||0,{index:i,type:'number'})}
-<div class="span-all">${field('Notes','note',u.note,{index:i,type:'textarea'})}</div><div class="span-all phone-photos"><h3>Photos of this phone</h3>
+<div class="span-all">${field('Notes','note',u.note,{index:i,type:'textarea'})}</div><div class="span-all phone-photos"><h3 tabindex="-1" class="pf-divider" id="pf-photos">Photos of this phone</h3>
 <div class="gallery">${(u.photos||[]).map((src,j)=>`<figure><img src="${esc(src)}" alt="Unit photo" data-action="photo" data-url="${esc(src)}">${j===0?'<small class="good">Main photo</small>':`<button type="button" data-action="main-unit-photo" data-index="${i}" data-photo="${j}">Use as main</button>`}<button type="button" data-action="remove-unit-photo" data-index="${i}" data-photo="${j}">Remove</button></figure>`).join('')}</div><div class="actions" id="unit-photos-${i}"><button type="button" data-action="camera-unit" data-index="${i}">Take photo</button><button type="button" data-action="gallery-unit" data-index="${i}">From gallery</button><span class="subtle">Personal photos of this physical phone · ${(u.photos||[]).length}</span></div><input hidden id="camera-unit-${i}" type="file" accept="image/*" capture="environment" data-unit-upload="${i}"><input hidden id="gallery-unit-${i}" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple data-unit-upload="${i}">
 <div class="completeness-summary">${completenessHTML(u)}</div></div>`;}
+const phoneSections=[['model-fields-heading','Model'],['unit-fields-heading','Phone'],['pf-accessories','Kit'],['pf-purchase','Cost'],['pf-photos','Photos']];
+function phoneSectionNav(){
+ return `<nav class="pf-nav" aria-label="Jump to phone section">${phoneSections.map(([id,text],i)=>`<button type="button" data-action="phone-section" aria-controls="${id}" ${!i?'aria-current="location"':''}>${text}</button>`).join('')}</nav>`;
+}
+function updatePhoneSection(){
+ const editor=$('editor'),nav=editor.querySelector?.('.pf-nav');
+ if(!nav||!editor.open)return;
+ const line=nav.getBoundingClientRect().bottom+28;
+ const atEnd=editor.scrollTop+editor.clientHeight>=editor.scrollHeight-2;
+ let active=phoneSections[0][0];
+ for(const [id] of phoneSections)if(atEnd||$(id)?.getBoundingClientRect().top<=line)active=id;
+ for(const button of nav.children){
+  if(button.getAttribute('aria-controls')===active)button.setAttribute('aria-current','location');
+  else button.removeAttribute('aria-current');
+ }
+}
+$('editor').addEventListener('scroll',updatePhoneSection,{passive:true});
 function editorRender(unitIndex=null){
  const part=draft.kind==='part',wish=mode==='wish';if(unitIndex!==null)editorUnitIndex=unitIndex;editorUnitIndex=Math.max(0,Math.min(editorUnitIndex,draft.instances.length-1));
  const u=draft.instances[editorUnitIndex];
@@ -810,12 +917,13 @@ function editorRender(unitIndex=null){
  const rf=(l,k,o={})=>field(l,k,draft[k],o);
  const ef=(l,k,o={})=>part||wish||!u?rf(l,k,o):field(l,k,u?.[k]||draft[k]||'',o).replace(`data-r="${k}"`,`data-effective="${k}"`);
  const editingUnit=!part&&!wish&&!!u;
+ if($('editor').dataset)$('editor').dataset.phoneForm=String(editingUnit);
  const unitOverrides=editingUnit&&!!draft.id;
  const unitLabel=(unit,index)=>[unit.inv || 'Phone '+(index+1),unit.color,unit.edition].filter(Boolean).join(' · ');
  const selector=editingUnit&&mode!=='add'&&draft.instances.length>1?`<label class="span-all">Selected phone<select id="editor-unit-select">${draft.instances.map((unit,index)=>`<option value="${index}" ${index===editorUnitIndex?'selected':''}>${esc(unitLabel(unit,index))}</option>`).join('')}</select></label>`:'';
  const referenceFields=`${ef('Model number / Variant','alias')}${ef('Type code','type')}${!part?ef('Operating system','os',{list:'options-os'}):''}${ef('GSMArena link','gsm',{type:'url'})}${ef('Wikipedia link','wiki',{type:'url'})}`;
- $('editor-content').innerHTML=`${mode==='add'?'<div class="actions"><button type="button" data-action="draft-catalogs">Catalogs</button><button type="button" data-action="clear-phone-data">Clear data</button></div>':''}
- <section class="phone-form-grid grid model-fields"${part?'':' aria-labelledby="model-fields-heading"'}>${!part?'<header class="span-all editor-scope"><h3 id="model-fields-heading">Model information</h3><p>Shared by all phones of this model.</p></header>':''}<div class="photo-box">${draft.image?`<img src="${esc(draft.image)}" alt="Model image" data-action="photo" data-url="${esc(draft.image)}">`:'<span class="thumb-placeholder">▯</span>'}<label>Model image — list and cards<input id="main-image-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>${rf('Model image URL','image')}${draft.image?'<button type="button" data-action="remove-image">Remove model image</button>':''}</div>
+ $('editor-content').innerHTML=`${editingUnit?phoneSectionNav():''}${mode==='add'?'<div class="actions"><button type="button" data-action="draft-catalogs">Catalogs</button><button type="button" data-action="clear-phone-data">Clear data</button></div>':''}
+ <section class="phone-form-grid grid model-fields"${part?'':' aria-labelledby="model-fields-heading"'}>${!part?'<header class="span-all editor-scope"><h3 tabindex="-1" id="model-fields-heading">Model information</h3><p>Shared by all phones of this model.</p></header>':''}<div class="photo-box">${draft.image?`<img src="${esc(draft.image)}" alt="Model image" data-action="photo" data-url="${esc(draft.image)}">`:'<span class="thumb-placeholder">▯</span>'}<label>Model image — list and cards<input id="main-image-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>${rf('Model image URL','image')}${draft.image?'<button type="button" data-action="remove-image">Remove model image</button>':''}</div>
  ${rf('Brand','brand',{list:'options-brand',required:!part})}${rf(part?'Part name':'Model name','model',{list:part?'':'model-suggestions',required:true})}
  ${unitOverrides?'':referenceFields}
  ${part?rf('Catalog item','catalog_item',{choices:[['','None'],...(db.catalog||[]).filter(x=>['battery','charger','part_category'].includes(x.category)).map(x=>[x.id,x.name])]}):''}
@@ -826,11 +934,19 @@ function editorRender(unitIndex=null){
  ${!part&&(wish||isWanted(draft))?`${rf('Wishlist priority','wish_priority',{choices:[['','Not set'],'High','Medium','Low']})}${rf('Target price ('+amountCurrency(draft)+')','wish_price',{type:'number'})}${rf('Wishlist requirements / notes','wish_note',{type:'textarea'})}`:''}
  ${part?`${rf('Location','location',{list:'options-location'})}${draft.id?`<p class="hint">Total ${draft.quantity}; reserved ${draft.reserved}. Change quantities using Stock movements.</p>`:rf('Initial quantity','quantity',{type:'number'})}${rf('Part condition','condition',{choices:['Netestirano','Ispravno','Neispravno','Novo','Korišteno']})}${rf('Color','color',{list:'options-color'})}${rf('Purchase price per item ('+amountCurrency(draft)+')','price',{type:'number'})}${rf('Estimated value per item ('+amountCurrency(draft)+')','value',{type:'number'})}<div class="span-all">${rf('Notes','note',{type:'textarea'})}</div><div class="span-all checks" id="compatibility">${db.records.filter(r=>r.kind==='phone').map(r=>`<label class="check"><input type="checkbox" value="${r.id}" ${(draft.compatible||[]).includes(r.id)?'checked':''}>${esc(name(r))}</label>`).join('')}</div><div class="span-all"><h3>Photos of this part</h3><div class="gallery">${(draft.photos||[]).map((src,i)=>`<figure><img src="${esc(src)}" alt="Part photo"><button type="button" data-action="remove-photo" data-photo="${i}">Remove</button></figure>`).join('')}</div><input id="gallery-upload" type="file" multiple accept="image/*"></div>`:`<div class="span-all hint" id="imei-warning" hidden></div>${wish||!u?rf('Model notes','note',{type:'textarea'}):''}`}
  ${(db.settings.custom_fields||[]).map(f=>customHTML(f,draft.custom?.[f.id])).join('')}</section>
- ${editingUnit?`<section class="phone-form-grid grid unit-fields" aria-labelledby="unit-fields-heading"><header class="span-all editor-scope"><h3 id="unit-fields-heading">This phone · ${esc(unitLabel(u,editorUnitIndex))}</h3><p>Inventory, condition and photos for this physical phone.</p></header>${selector}${unitOverrides?referenceFields:''}${unitHTML(u,editorUnitIndex,true)}</section>`:''}
+ ${editingUnit?`<section class="phone-form-grid grid unit-fields" aria-labelledby="unit-fields-heading"><header class="span-all editor-scope"><h3 tabindex="-1" id="unit-fields-heading">This phone · ${esc(unitLabel(u,editorUnitIndex))}</h3><p>Inventory, condition and photos for this physical phone.</p></header>${selector}${unitHTML(u,editorUnitIndex,true,unitOverrides?referenceFields:'')}</section>`:''}
  ${Object.keys(draft.specs||{}).length?`<details class="section"><summary>Imported specifications</summary><div class="pre">${esc(Object.entries(draft.specs).filter(([,v])=>v).map(([k,v])=>k+': '+v).join('\n'))}</div></details>`:''}
  ${draft.id&&mode!=='add'&&mode!=='acquire'?`<div class="actions"><button type="button" data-action="history" data-id="${draft.id}">History</button>${part?`<button type="button" data-action="move" data-id="${draft.id}">Stock movements</button>`:wish?acquireButton(draft):'<button type="button" data-action="append-unit">+ Another unit</button>'}<button type="button" class="danger" data-action="${!part&&!wish&&u?'delete-unit':'delete-record'}" data-id="${draft.id}" data-index="${editorUnitIndex}">${!part&&!wish&&u?'Move this phone to trash':part?'Move part to trash':'Move entire model to trash'}</button></div>`:''}`;
  if(!part&&!wish&&u)$('editor-content').innerHTML+='<div class="review-editor hint">'+checkSummary(draft,u)+'<p>Save as fully checked confirms that you have reviewed this phone. All To check flags must be resolved. Later changes to its data reopen the review.</p>'+(fullyChecked(draft,u)?'<button type="button" data-action="reopen-review">Reopen review</button>':'')+'</div>';
  installCheckControls();
+ if(editingUnit){
+  const model=$('editor-content').querySelector?.('.model-fields');
+  if(model){
+   const picture=model.querySelector('.photo-box');
+   if(picture)model.querySelector('[data-r="model"]')?.closest('.checkable-field')?.after(picture);
+   updatePhoneSection();
+  }
+ }
 }
 function customHTML(f,v){let control;const attr=`data-custom="${esc(f.id)}"`;
  if(f.type==='select')control=`<select ${attr}><option value="">—</option>${(f.options||[]).map(s=>`<option ${s===v?'selected':''}>${esc(s)}</option>`).join('')}</select>`;
@@ -993,6 +1109,11 @@ document.addEventListener('click',async event=>{
   if(['nav-view','add-phone','add-part'].includes(action)){$('panel').close();panelRoute=null;}
  }
  switch(action){
+ case 'phone-section':{
+  const heading=$(target.getAttribute('aria-controls'));
+  if(heading){heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});updatePhoneSection();}
+  break;
+ }
  case 'library-report':libraryReport();break;
  case 'collection-print':await printCollection();break;
  case 'quick-start':startQuick(target);break;
@@ -1196,10 +1317,10 @@ window.addEventListener('focus',checkConnection);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkConnection();});
 window.addEventListener('hashchange',()=>{if(!db)return;const params=new URLSearchParams(location.hash.slice(1));const id=params.get('record'),unit=params.get('unit'),r=record(id);if(r)showEditor(id,r.instances.findIndex(u=>u.id===unit));});
 document.addEventListener('error',e=>{if(e.target.tagName==='IMG'){e.target.alt='Image unavailable';e.target.style.background='var(--surface2)';}},true);
+window.mplHandleAndroidBack=function(){const viewer=$('panel-body').querySelector?.('.pd-light[open]');if(viewer){viewer.close();return true;}if($('editor').open){closeEditor();return true;}if($('panel').open){closePanel();return true;}return false;};
 restoreSidebar();
 boot().then(()=>{if(!IS_ANDROID_APP&&sessionStorage.getItem('mpl-install-target'))watchInstallation();setTimeout(monitorConnection,10000);if(location.hash&&db)window.dispatchEvent(new Event('hashchange'));});
 
-window.mplHandleAndroidBack=function(){if($('editor').open){closeEditor();return true;}if($('panel').open){closePanel();return true;}return false;};
 
 
 // Native Toolbox reads the same draft state as the web editor.

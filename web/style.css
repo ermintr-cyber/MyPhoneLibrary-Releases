@@ -354,3 +354,129 @@ html[data-pl-gallery=true] .collection-more>div button{white-space:normal;text-a
 @media(min-width:551px) and (max-width:800px){.pl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:365px){.pl-grid{gap:8px}.pl-title{font-size:14px}html[data-pl-gallery=true] .view-toggle span{display:none}html[data-pl-gallery=true] .collection-controls .view-toggle button{padding-inline:7px}}
 @media(max-width:1000px){html[data-pl-gallery=true] .collection-more>div{left:auto;right:0}}
+
+
+/* Phone 2.0 · individual device and photo viewer */
+.pd-page{max-width:1280px;margin-inline:auto;overflow-wrap:anywhere}
+.pd-top,.pd-top>div,.pd-slider,.pd-page li>div{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.pd-top,.pd-page li>div{justify-content:space-between}
+.pd-top{margin:0 0 16px}
+.pd-page button{min-height:44px;min-width:44px;font-size:14px;border-radius:11px}
+.pd-top button{padding-inline:18px}
+.pd-hero,.pd-main,.pd-lower,.pd-lower>div{display:grid;gap:14px;align-items:start;min-width:0}
+.pd-hero{grid-template-columns:minmax(0,35%) minmax(0,1fr)}
+.pd-hero.pd-no-photo{grid-template-columns:1fr}
+.pd-lower,.pd-no-photo .pd-main{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pd-page section,.pd-page details{min-width:0;background:var(--surface);padding:18px;border:1px solid var(--line);border-radius:16px}
+.pd-page summary,.pd-page h3{font-weight:650;font-size:16px;color:var(--text);letter-spacing:-.02em}
+.pd-page summary{cursor:pointer;line-height:1.4;padding:12px 0;margin:-12px 0}
+.pd-page summary::marker{color:var(--accent)}
+.pd-page h3{margin:0 0 12px}
+.pd-page h3:not(:first-child){margin-top:20px}
+.pd-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(152px,100%),1fr));gap:16px 20px;margin:16px 0 0}
+.pd-fields dt{color:var(--muted);font-size:13px;line-height:1.4}
+.pd-fields dd{font-size:14px;line-height:1.4;font-weight:600;margin:3px 0 0}
+.pd-page ul{list-style:none;padding:0;margin:12px 0 0}
+.pd-page li{padding:12px 0;border-top:1px solid var(--line)}
+.pd-page li:last-child{padding-bottom:0}
+.pd-page p{white-space:pre-wrap;line-height:1.5;margin:10px 0 0}
+.pd-page li strong{display:block;margin-top:8px}
+.pd-album{min-width:0;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.pd-album .pd-cover{position:relative;padding:0;display:block;width:100%;overflow:hidden;border-radius:17px;background:var(--surface);cursor:zoom-in}
+.pd-cover img{display:block;width:100%;height:clamp(260px,32vw,430px);object-fit:contain}
+.pd-cover span,.pd-cover b{display:block;position:absolute;bottom:12px;left:12px;color:white;background:#111927cf;border-radius:8px;font-size:12px;padding:6px 10px}
+.pd-cover b{left:auto;right:12px;bottom:10px;font-size:18px}
+.pd-slider{justify-content:center}
+.pd-album button[data-slide]{font-size:22px;line-height:1}
+.pd-count{font-size:14px;font-variant-numeric:tabular-nums;min-width:56px;text-align:center}
+.pd-strip{position:relative;display:flex;gap:7px;overflow-x:auto;padding-bottom:4px}
+.pd-strip button{flex:none;padding:2px;border:2px solid transparent}
+.pd-strip button[aria-pressed=true]{border-color:var(--accent)}
+.pd-strip img{display:block;width:56px;height:56px;object-fit:cover;border-radius:6px}
+dialog.pd-light[open]{position:fixed;inset:0;margin:auto;display:flex;flex-direction:column;width:100vw;height:100dvh;max-width:none;max-height:none;background:#0c0f14;color:white;border:none;border-radius:0;padding:14px;gap:14px}
+.pd-light img{display:block;width:100%;flex:1;min-height:0;object-fit:contain}
+.pd-light .pd-slider{padding-bottom:env(safe-area-inset-bottom)}
+@media(max-width:960px){
+ .pd-hero,.pd-lower,.pd-no-photo .pd-main{grid-template-columns:minmax(0,1fr)}
+ .pd-cover img{height:clamp(200px,32dvh,335px)}
+ .pd-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .pd-page section,.pd-page details{padding:14px}
+ .pd-top{gap:10px;margin:8px 0 14px}
+ .pd-top>div{width:100%}.pd-top button{flex:1}
+ .pd-page .ledger-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pd-page .ledger-grid>div{padding:12px}
+ .pd-page .ledger-grid b{font-size:15px}
+ .pd-page .ledger-grid small{gap:5px}
+ .pd-page .pd-slider{gap:6px}
+ #panel[data-page=unit] .dialog-header h2{min-width:0;overflow-wrap:anywhere;font-size:18px;margin:0}
+ #panel[data-page=unit] .dialog-header button{flex-shrink:0}
+}
+
+
+/* Phone 2.0. Keep one form for saving and verification, with jumps between sections. */
+#editor[data-phone-form=true]{--pf-gap:clamp(12px,2vw,22px);width:min(1050px,96vw);border-radius:18px;scroll-padding:64px 0 86px;overscroll-behavior:contain}
+#editor[data-phone-form=true] .dialog-header{position:static;border:0;padding:12px var(--pf-gap) 6px}
+#editor[data-phone-form=true] #editor-title{overflow-wrap:anywhere}
+#editor[data-phone-form=true] #editor-content{padding:0 var(--pf-gap) var(--pf-gap)}
+#editor .pf-nav{display:flex;position:sticky;top:0;z-index:55;gap:4px;padding:8px 0;background:var(--surface);border-bottom:1px solid var(--line);margin-bottom:12px}
+#editor .pf-nav button{min-height:42px;padding:7px 16px;color:var(--muted);border:0;background:none;border-radius:10px;font-size:14px}
+#editor .pf-nav button:hover{background:var(--surface2)}
+#editor .pf-nav button[aria-current]{background:var(--accent-soft);color:var(--accent-bright);font-weight:700}
+#editor[data-phone-form=true] #editor-content>.actions{margin:0 0 12px;gap:10px}
+#editor[data-phone-form=true] .phone-form-grid{border:1px solid var(--line);border-radius:16px;padding:var(--pf-gap);background:color-mix(in srgb,var(--surface2) 60%,var(--surface));gap:14px 18px;min-width:0}
+#editor[data-phone-form=true] .phone-form-grid>*{min-width:0;overflow-wrap:anywhere}
+#editor[data-phone-form=true] .editor-scope h3{font-size:19px;letter-spacing:-.025em}
+#editor[data-phone-form=true] .editor-scope p{font-size:14px}
+#editor[data-phone-form=true] .phone-form-grid :is(h3,h4)[tabindex]{outline-offset:4px}
+#editor .pf-divider{margin:6px 0 0;font-size:16px;font-weight:650;padding-top:16px;border-top:1px solid var(--line)}
+#editor[data-phone-form=true] .phone-form-grid label:not(.field-check-toggle){font-size:13px;color:var(--text);min-width:0;gap:6px}
+#editor[data-phone-form=true] .checkable-field>label:first-child{justify-content:end}
+#editor[data-phone-form=true] .catalog-field-label{margin:0;min-height:0;padding:0;text-align:left;line-height:inherit}
+#editor[data-phone-form=true] :is(input:not([type=checkbox]),textarea,select,.combo-input){border-radius:10px;font-size:15px;min-height:42px}
+#editor[data-phone-form=true] .combo-input button{min-width:42px;border-radius:0 10px 10px 0}
+#editor[data-phone-form=true] .checkable-field{gap:1px;align-self:stretch}
+#editor[data-phone-form=true] .field-check-toggle{min-height:26px;align-self:flex-start}
+#editor[data-phone-form=true] .field-check-toggle:has(:checked){color:var(--accent-bright)}
+#editor[data-phone-form=true] .photo-box{grid-column:3;grid-row:2/span 3;width:100%;padding:14px;border:1px dashed var(--line);background:var(--surface);border-radius:14px;flex-direction:column;align-items:stretch}
+#editor[data-phone-form=true] .photo-box :is(img,.thumb-placeholder){align-self:center;width:100%;height:112px;object-fit:contain;border-radius:10px}
+#editor[data-phone-form=true] .photo-box input[type=file]{font-size:12px;padding:6px}
+#editor[data-phone-form=true] input::file-selector-button{background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:6px;min-height:30px;cursor:pointer}
+#editor[data-phone-form=true] .phone-form-grid :is(#editor-battery-suggestions,#editor-charger-suggestions,#editor-battery-alternatives,.gallery):empty{display:none}
+#editor[data-phone-form=true] .phone-photos .gallery{gap:14px}
+#editor[data-phone-form=true] .phone-photos figure{display:grid;align-items:center;text-align:center;gap:6px}
+#editor[data-phone-form=true] .phone-photos img{width:124px;height:134px;border-radius:12px}
+#editor[data-phone-form=true] .phone-photos button{font-size:13px;min-height:40px}
+#editor[data-phone-form=true] .dialog-footer{display:flex;flex-wrap:wrap;gap:8px;z-index:55;padding:12px var(--pf-gap)}
+#editor[data-phone-form=true] .dialog-footer button{min-height:44px;border-radius:10px}
+#editor[data-phone-form=true] #editor-error:empty{display:none}
+#editor[data-phone-form=true] #editor-error:not(:empty){flex-basis:100%;max-height:90px;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:800px){
+ #editor[data-phone-form=true]{width:100%;max-width:100%;height:100vh;height:100dvh;max-height:100%;margin:0;border:0;border-radius:0}
+ #editor[data-phone-form=true] .phone-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #editor[data-phone-form=true] .photo-box{grid-column:1/-1;grid-row:auto;display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px 12px;padding:10px}
+ #editor[data-phone-form=true] .photo-box :is(img,.thumb-placeholder){grid-row:span 2;height:96px}
+ #editor[data-phone-form=true] .photo-box button{grid-column:1/-1}
+ #editor[data-phone-form=true] :is(input:not([type=checkbox]),textarea,select,.combo-input){font-size:16px;min-height:44px}
+ #editor[data-phone-form=true] .field-check-toggle{min-height:34px}
+ #editor[data-phone-form=true] .dialog-footer{gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+ #editor[data-phone-form=true] .dialog-footer [data-action=close-editor]{display:none}
+ #editor[data-phone-form=true] .dialog-footer button{white-space:normal;font-size:13px;padding:6px 5px;line-height:1.2;flex:1}
+ #editor .pf-nav button{flex:1;min-height:44px;font-size:13px;padding:5px 2px}
+ #editor .pf-nav{gap:2px;padding:4px 0}
+ #editor[data-phone-form=true] .dialog-header button{flex:none}
+ #editor[data-phone-form=true] #editor-content>.actions button{min-height:42px}
+}
+@media(max-width:520px){
+ #editor[data-phone-form=true] .phone-form-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ #editor[data-phone-form=true] .editor-scope h3{font-size:18px}
+ #editor[data-phone-form=true] .editor-scope p{font-size:13px}
+ #editor[data-phone-form=true] .photo-box{grid-template-columns:56px minmax(0,1fr)}
+ #editor[data-phone-form=true] .photo-box :is(img,.thumb-placeholder){height:80px;font-size:42px}
+ #editor[data-phone-form=true] .photo-box input[type=file]{font-size:11px}
+ #editor[data-phone-form=true] .phone-photos img{width:102px;height:116px}
+}
+@media(max-height:420px){
+ #editor[data-phone-form=true] .dialog-footer{position:static}
+ #editor[data-phone-form=true]{scroll-padding-bottom:10px}
+}
+

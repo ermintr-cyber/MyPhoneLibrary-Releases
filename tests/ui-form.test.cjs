@@ -372,6 +372,60 @@ console.log('DOM: Models/Units, per-phone actions, exact lookup and navigation p
 
 
 await page.evaluate(()=>setCollectionLayout('grouped'));
+// Individual details stay open when browsing or dismissing the photo viewer.
+await page.evaluate(()=>{
+ const row=db.records.find(r=>r.id==='model-0'),u=row.instances[3];
+ window.oldDetailData=JSON.stringify(db);
+ window.detailApi=api;
+ u.photos=['red','blue','green'].map(c=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="240"><rect x="20" y="20" width="80" height="200" fill="'+c+'" rx="10"/></svg>'));
+ u.serial='S-435790A';u.imei='123456789012345';u.os='Symbian 7.0';u.memory='6 MB';u.note='Small scratch on back.';
+ db.repairs=[{instance_id:u.id,cost:18,currency:'KM',status:'Završen',note:'Replaced keypad',at:'2026-01-01T12:34:00'},{instance_id:row.instances[2].id,cost:60,currency:'EUR',note:'Other phone repair'}];
+ api=async()=>[{action:'Updated',at:'2026-01-02T12:34:00'}];
+});
+for(const width of [1440,820,393,320]){
+ await page.setViewportSize({width,height:850});
+ await page.evaluate(()=>unitDetails('model-0',3));
+ const panel=page.locator('.pd-page'),viewer=panel.locator('.pd-light');
+ assert.equal(await panel.locator('[data-pick-photo]').count(),3);
+ assert.match(await panel.textContent(),/Replaced keypad/);
+ assert.doesNotMatch(await panel.textContent(),/Other phone repair/);
+ assert.ok(await panel.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'phone detail width '+width);
+ await panel.locator('[data-pick-photo="1"]').click();
+ assert.match(await panel.locator('.pd-cover img').getAttribute('src'),/blue/);
+ await panel.locator('.pd-cover').click();
+ assert.ok(await viewer.isVisible());
+ await viewer.locator('[data-slide="1"]').click();
+ assert.match(await viewer.locator('img').getAttribute('src'),/green/);
+ await page.keyboard.press('ArrowRight');
+ assert.match(await viewer.locator('img').getAttribute('src'),/red/);
+ await viewer.locator('[data-slide="-1"]').click();
+ assert.match(await viewer.locator('img').getAttribute('src'),/green/);
+ await page.keyboard.press('Escape');
+ assert.equal(await viewer.isVisible(),false);
+ await panel.locator('.pd-cover').click();
+ assert.equal(await page.evaluate(()=>window.mplHandleAndroidBack()),true);
+ assert.equal(await viewer.isVisible(),false);
+ assert.ok(await panel.isVisible());
+ assert.match(await panel.locator('.pd-cover img').getAttribute('src'),/green/);
+ await panel.locator('summary').filter({hasText:'Identifiers'}).click();
+ assert.ok(await panel.getByText('S-435790A').isVisible());
+ await page.evaluate(()=>closePanel());
+}
+await page.evaluate(()=>{db=JSON.parse(window.oldDetailData);api=window.detailApi;delete window.oldDetailData;delete window.detailApi;render();});
+
+// The phone editor's navigation stays inside the same draft at small widths.
+await page.setViewportSize({width:320,height:640});
+await page.evaluate(()=>{phoneDraft=null;addPhone();});
+await page.locator('#editor [data-r=model]').fill('6600');
+for(const heading of ['unit-fields-heading','pf-accessories','pf-purchase','pf-photos','model-fields-heading']){
+ const jump=page.locator('.pf-nav [aria-controls="'+heading+'"]');
+ await jump.click();
+ await page.locator('.pf-nav [aria-current="location"][aria-controls="'+heading+'"]').waitFor({timeout:3000});
+ assert.ok(await page.locator('#editor').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+}
+assert.equal(await page.locator('#editor [data-r=model]').inputValue(),'6600');
+await page.evaluate(()=>{dirty=false;closeEditor();});
+console.log('DOM: 2.0 photos, Android Back, unit repairs, editor navigation and draft retention passed.');
 // Local storage survives a page reload; a new device starts in Models.
 await page.reload();
 await page.setContent(fs.readFileSync('web/index.html','utf8').replace(/<script[^>]*><\/script>/g,'').replace(/<link[^>]*>/g,''));await page.addScriptTag({content:source});
