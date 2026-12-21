@@ -47,9 +47,9 @@ await page.evaluate(()=>{api=async(path,data)=>{if(path==='/api/catalog'){db.cat
 await page.locator('[data-action=catalog-save]').click();assert.equal(await page.evaluate(()=>db.catalog.find(x=>x.id==='bl6f').specs.Voltage),'3.7V');assert.equal(await page.evaluate(()=>db.catalog.find(x=>x.id==='bl6f').specs.Legacy),'keep');assert.equal(await page.evaluate(()=>db.catalog.find(x=>x.id==='bl6f').description),'retained legacy description');
 console.log('Battery properties, automatic models and preservation of hidden legacy data passed.');
 // A real narrow viewport must show readable units instead of compressed desktop columns.
-await page.evaluate(()=>{$('panel').close();panelRoute=null;panelDirty=false;dirty=false;currentView='all';db.settings.layout='list';db.settings.columns=columns.map(c=>c[0]);db.records[0].instances[0].box=true;db.records[0].instances[0].charger_present=false;db.records[0].instances[0].state='Ispravan';expanded.add('a');render();});
+await page.evaluate(()=>{$('panel').close();panelRoute=null;panelDirty=false;dirty=false;currentView='all';db.settings.layout='list';collectionLayout='list';db.settings.columns=columns.map(c=>c[0]);db.records[0].instances[0].box=true;db.records[0].instances[0].charger_present=false;db.records[0].instances[0].state='Ispravan';expanded.add('a');render();});
 await page.setViewportSize({width:393,height:851});
-assert.equal(await page.locator('#table-wrap').isVisible(),false);assert.equal(await page.locator('#mobile-list').isVisible(),true);
+await page.locator('#mobile-list').waitFor({state:'visible'});assert.equal(await page.locator('#table-wrap').isVisible(),false);assert.equal(await page.locator('#mobile-list').isVisible(),true);
 assert.equal(await page.locator('#quick-filters').isVisible(),false);await page.locator('#filter-toggle').click();assert.equal(await page.locator('#quick-filters').isVisible(),true);await page.locator('#filter-toggle').click();
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
 assert.equal(await page.locator('.mobile-primary-nav').evaluate(el=>el.getBoundingClientRect().height),66);
@@ -156,7 +156,7 @@ console.log('DOM: wishlist create/show/hide, mobile acquisition/cancel/conflict,
 await page.evaluate(()=>{currentView='all';quickFilters={};showWanted=false;expanded.add(db.records[0].id);window.layoutBefore=JSON.stringify(db.records);window.serverLayoutBefore=db.settings.layout;});
 for(const width of [1500,393,320]){
  await page.setViewportSize({width,height:950});
- for(const choice of ['grouped','split','model-cards','compact','gallery']){
+ for(const choice of ['models','units','grouped','split','model-cards','compact','gallery']){
   await page.evaluate(key=>setCollectionLayout(key),choice);
   assert.equal(await page.locator('#alternative-layout').isVisible(),true,choice);
   assert.equal(await page.locator('#table-wrap').isVisible(),false,choice);
@@ -172,7 +172,7 @@ await page.locator('#alternative-layout .layout-unit .row-menu-toggle').first().
 await page.evaluate(()=>{dirty=false;$('editor').close();currentView='incomplete';render();});assert.equal(await page.locator('#alternative-layout').isVisible(),false);assert.equal(await page.locator('#completion-report').isVisible(),true);
 await page.evaluate(()=>{currentView='all';setCollectionLayout('list');});assert.equal(await page.locator('#table-wrap').isVisible(),true);
 await page.evaluate(()=>{settingsTab='appearance';panelDirty=false;settingsPanel();});
-assert.equal(await page.locator('#default-layout option').count(),7);
+assert.equal(await page.locator('#default-layout option').count(),9);
 await page.locator('#default-layout').selectOption('compact');
 assert.equal(await page.evaluate(()=>collectionLayout),'compact');assert.equal(await page.evaluate(()=>localStorage.getItem('mpl-collection-layout')),'compact');
 assert.equal(await page.evaluate(()=>panelDirty),false);
@@ -288,7 +288,7 @@ await page.setViewportSize({width:393,height:851});await page.locator('#mobile-l
 for(const width of [1500,393,320]){await page.setViewportSize({width,height:950});for(const choice of ['grouped','split','model-cards','compact','gallery','cards']){await page.evaluate(key=>setCollectionLayout(key),choice);const root=choice==='cards'?'#card-grid':'#alternative-layout';assert.ok(await page.locator(root+' .multiple-value').count()>=2);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,choice+' '+width);}}
 assert.equal(await page.evaluate(()=>JSON.stringify(db.records)===window.summaryBefore),true);
 await page.evaluate(()=>setCollectionLayout('grouped'));
-console.log('DOM: Multiple summaries, desktop hover/focus/Escape, mobile tap, individual values and seven layouts passed.');
+console.log('DOM: Multiple summaries, desktop hover/focus/Escape, mobile tap, individual values and nine layouts passed.');
 
 // Purchase date uses a fixed day.month.year input regardless of device locale.
 await page.setViewportSize({width:1500,height:950});
@@ -320,11 +320,63 @@ await page.setViewportSize({width:393,height:851});assert.equal(await page.evalu
 await page.evaluate(()=>setCollectionLayout('grouped'));
 console.log('DOM: review badges stay below names, inside cells, clickable and responsive.');
 
-// Local storage survives a page reload; a separate browser context stays Classic.
+
+// Check a mixed collection using the real DOM, actions and layout at common screen widths.
+await page.evaluate(()=>{
+  $('application').hidden=false;
+  $('search').value='';showWanted=false;quickFilters={};currentView='all';selectedUnits.clear();
+  db={version:UI_VERSION,settings:{columns:['image','model','inv'],custom_fields:[],options:{},views:[]},catalog:[],repairs:[],trash:[],records:[]};
+  for(const [i,model] of ['6600','6500 Slide','N79','N97 Mini','6680'].entries()){
+    const instances=Array.from({length:i===0?5:1},(_,n)=>({
+      id:'unit-'+i+'-'+n,inv:String(i?5+i:n+1),color:['Silver','Blue','Black','Green','Grey'][n],
+      state:n===1?'Neispravan':'Ispravan',condition:'U kolekciji',price:30+n,currency:'KM',location:'On shelf',photos:[]
+    }));
+    db.records.push({id:'model-'+i,kind:'phone',brand:'Nokia',model,released:String([2003,2007,2008,2009,2005][i]),battery:'BL-5C',photos:[],instances,custom:{}});
+  }
+  api=async()=>[];setCollectionLayout('models');window.snapBefore=JSON.stringify(db.records);
+});
+const changeMode=async key=>page.locator('.view-toggle [data-layout="'+key+'"]').click();
+for(const width of [1440,820,393,320]){
+ await page.setViewportSize({width,height:900});
+ await page.evaluate(()=>render());
+ assert.equal(await page.locator('.pl-card').count(),5);
+ assert.equal(await page.locator('.pl-card[data-unit-count="5"]').count(),1);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Models at '+width);
+ await page.locator('.collection-more summary').click();
+ const bounds=await page.locator('.collection-more>div').boundingBox();
+ assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=width+1,'More menu within '+width+' px');
+ await page.locator('.collection-more summary').click();
+ await page.locator('[data-model-id="model-0"] .pl-select').click();
+ assert.equal(await page.evaluate(()=>selectedUnits.size),5);
+ await page.locator('[data-model-id="model-0"] .pl-select').click();
+ assert.equal(await page.evaluate(()=>selectedUnits.size),0);
+ await page.locator('[data-model-id="model-0"] .pl-pick').click();
+ const list=width>800?'.pl-details':'.pl-unit-panel';
+ assert.equal(await page.locator(list+' .pl-rows button').count(),5);
+ await page.locator(list+' .pl-rows button').nth(3).click();
+ await page.getByRole('heading',{name:'Nokia 6600 · 4',exact:true}).waitFor({timeout:3500});
+ await page.evaluate(()=>closePanel());
+ await changeMode('units');
+ assert.equal(await page.locator('.pl-card').count(),9);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Units at '+width);
+ await page.locator('#search').fill('#4');
+ await page.locator('.pl-card').nth(1).waitFor({state:'detached',timeout:2500});
+ await page.locator('[data-unit-id="unit-0-3"]').waitFor({timeout:2500});
+ assert.equal(await page.locator('.pl-card').count(),1);
+ await page.locator('#search').fill('');
+ await page.locator('[data-unit-id="unit-0-0"]').waitFor({timeout:2500});
+ await changeMode('models');
+ assert.equal(await page.evaluate(()=>JSON.stringify(db.records)===window.snapBefore),true);
+}
+console.log('DOM: Models/Units, per-phone actions, exact lookup and navigation passed.');
+
+
+await page.evaluate(()=>setCollectionLayout('grouped'));
+// Local storage survives a page reload; a new device starts in Models.
 await page.reload();
 await page.setContent(fs.readFileSync('web/index.html','utf8').replace(/<script[^>]*><\/script>/g,'').replace(/<link[^>]*>/g,''));await page.addScriptTag({content:source});
 assert.equal(await page.evaluate(()=>collectionLayout),'grouped');
 const isolated=await browser.newPage();await isolated.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<html></html>'}));await isolated.goto('https://collection.test/');
-await isolated.setContent(fs.readFileSync('web/index.html','utf8').replace(/<script[^>]*><\/script>/g,'').replace(/<link[^>]*>/g,''));await isolated.addScriptTag({content:source});assert.equal(await isolated.evaluate(()=>collectionLayout),'list');await isolated.close();
-console.log('DOM: seven layouts, responsive widths, editing, missing view, local persistence and device isolation passed.');
+await isolated.setContent(fs.readFileSync('web/index.html','utf8').replace(/<script[^>]*><\/script>/g,'').replace(/<link[^>]*>/g,''));await isolated.addScriptTag({content:source});assert.equal(await isolated.evaluate(()=>collectionLayout),'models');await isolated.close();
+console.log('DOM: nine layouts, responsive widths, editing, missing view, local persistence and device isolation passed.');
 console.log('DOM: one field per property, search/select/reject, Escape, effective unit switching, retained gallery, collapsed layout passed.');await browser.close();})().catch(e=>{console.error(e);process.exit(1)});

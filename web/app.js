@@ -201,7 +201,7 @@ const unitFields={color:'Color',edition:'Edition',location:'Location',state:'Wor
 const accessoryFields=['battery_present','charger_present','box','manual','headphones'];
 function completeness(u){return {missing:accessoryFields.filter(k=>u[k]===false),unknown:accessoryFields.filter(k=>u[k]==null)};}
 function completenessHTML(u){const c=completeness(u);return `<span class="${c.missing.length?'error':c.unknown.length?'muted':'good'}">${c.missing.length?'Missing: '+c.missing.map(k=>unitFields[k]).join(', '):c.unknown.length?'Not checked':'Complete'}</span>${c.unknown.length?` <small class="accessories-unchecked">Unchecked: ${esc(c.unknown.map(k=>unitFields[k]).join(', '))}</small>`:''}`;}
-function selectionBox(r,u=null){const units=u?[u]:shownUnits(r);return units.length?`<input type="checkbox" aria-label="Select ${u?'unit '+esc(u.inv):'all units of '+esc(name(r))}" data-select-record="${r.id}" ${u?`data-select-unit="${u.id}"`:''} ${units.every(x=>selectedUnits.has(x.id))?'checked':''}>`:'';}
+function selectionBox(r,u=null){const units=u?[u]:selectableUnits(r);return units.length?`<input type="checkbox" aria-label="Select ${u?'unit '+esc(u.inv):'all units of '+esc(name(r))}" data-select-record="${r.id}" ${u?`data-select-unit="${u.id}"`:''} ${units.every(x=>selectedUnits.has(x.id))?'checked':''}>`:'';}
 function quickButton(r,u,i,key,label){return `<button class="link quick-edit" data-action="quick-start" data-id="${r.id}" data-index="${i}" data-field="${key}" title="Edit ${esc(unitFields[key])}">${label||'—'}</button>`;}
 function unitControl(key,value,id){const tri=accessoryFields.includes(key),choices=tri?[["null","Not checked"],["true","Yes"],["false","No"]]:key==='state'?opts.state.map(v=>[v,enumLabel(v)]):key==='condition'?opts.condition.map(v=>[v,enumLabel(v)]):null;
  if(choices)return `<select id="${id}">${choices.map(([v,l])=>`<option value="${v}" ${String(value??'null')===v?'selected':''}>${l}</option>`).join('')}</select>`;
@@ -345,7 +345,9 @@ function filtered(){
  let q=normal($('search').value),view=currentView;
  if(view.startsWith('saved-')){const v=db.settings.views[Number(view.slice(6))];if(v){view=v.filter;q=normal($('search').value||v.query);}}
  const tokens=q.split(/\s+/).map(normalizeSearch).filter(Boolean);
- let rows=db.records.filter(r=>{if(view==='review'&&(r.kind!=='phone'||!live(r).some(u=>!fullyChecked(r,u))))return false;if(view==='donors'&&!live(r).some(forParts))return false;if(view==='incomplete'&&!live(r).some(needsCompletion))return false;if(view==='phone'||view==='part'){if(r.kind!==view)return false;}if(view==='wish'&&!isWanted(r))return false;if(['all','phone'].includes(view)&&!showWanted&&wantedOnly(r))return false;if(view==='duplicates'&&live(r).length<2)return false;if(view==='untested'&&!live(r).some(u=>u.state==='Netestiran'))return false;if(view==='repair'&&!live(r).some(u=>u.purpose==='Za popravak'||u.state==='Neispravan'||u.state==='Djelimično ispravan'))return false;return searchMatches(r,tokens);});
+ let rows=db.records.filter(r=>{if(view==='review'&&(r.kind!=='phone'||!live(r).some(u=>!fullyChecked(r,u))))return false;if(view==='donors'&&!live(r).some(forParts))return false;if(view==='incomplete'&&!live(r).some(needsCompletion))return false;if(view==='phone'||view==='part'){if(r.kind!==view)return false;}if(view==='wish'&&!isWanted(r))return false;if(['all','phone'].includes(view)&&!showWanted&&wantedOnly(r))return false;if(view==='duplicates'&&live(r).length<2)return false;if(view==='untested'&&!live(r).some(u=>u.state==='Netestiran'))return false;if(view==='repair'&&!live(r).some(u=>u.purpose==='Za popravak'||u.state==='Neispravan'||u.state==='Djelimično ispravan'))return false;
+  if(galleryMode()&&r.kind==='phone'&&r.instances?.length&&!wantedOnly(r))return visibleUnits(r,q).length>0;
+  return searchMatches(r,tokens);});
  return rows.sort((a,b)=>{const av=value(a,sort.key),bv=value(b,sort.key);return sort.dir*(typeof av==='number'&&typeof bv==='number'?av-bv:searchCollator.compare(String(av),String(bv)));});
 }
 function image(r){const src=r.image||(r.photos||[])[0];return src?`<img class="thumb" src="${esc(src)}" alt="${esc(name(r))}" loading="lazy" data-action="photo" data-url="${esc(src)}">`:'<span class="thumb-placeholder" aria-label="No photo">▯</span>';}
@@ -459,8 +461,8 @@ function tableColumns(visible){
  const pixels=visible.reduce((n,k)=>n+(fixed[k]||0),0),total=visible.reduce((n,k)=>n+(fixed[k]?0:weights[k]||1),0);
  return `<colgroup>${visible.map(k=>{const share=(weights[k]||1)/total;return `<col style="width:${fixed[k]?fixed[k]+'px':`calc(${share*100}% - ${share*pixels}px)`}">`;}).join('')}</colgroup>`;
 }
-const collectionLayouts=[['list','Classic','Original table and mobile list.'],['grouped','Grouped','Model specifications once, with individual phones underneath.'],['split','Split view','Choose a model on the left and inspect its phones on the right.'],['model-cards','Model cards','A card per model with expandable phone details.'],['compact','Compact groups','Short model headers and dense rows for larger collections.'],['gallery','Photo gallery','Large personal photos of individual phones, grouped by model.'],['cards','Classic cards','The original card layout.']];
-let collectionLayout='list',splitModelId=null;
+const collectionLayouts=[['models','Models','One card for each model. Open it to see individual phones.'],['units','Units','One card for each phone with its inventory number.'],['list','Classic','Original table and mobile list.'],['grouped','Grouped','Model specifications once, with individual phones underneath.'],['split','Split view','Choose a model on the left and inspect its phones on the right.'],['model-cards','Model cards','A card per model with expandable phone details.'],['compact','Compact groups','Short model headers and dense rows for larger collections.'],['gallery','Photo gallery','Large personal photos of individual phones, grouped by model.'],['cards','Classic cards','The original card layout.']];
+let collectionLayout='models',splitModelId=null;
 try{const savedLayout=localStorage.getItem('mpl-collection-layout');if(collectionLayouts.some(([key])=>key===savedLayout))collectionLayout=savedLayout;}catch{}
 function setCollectionLayout(value){
  if(!collectionLayouts.some(([key])=>key===value))return;
@@ -468,7 +470,7 @@ function setCollectionLayout(value){
  collectionLayout=value;try{localStorage.setItem('mpl-collection-layout',value);}catch{toast('Layout changed for this session. Device storage is unavailable.');}
  render();
 }
-function layoutPicker(){return `<label>Collection layout — this device<select id="default-layout">${collectionLayouts.map(([key,label])=>`<option value="${key}" ${collectionLayout===key?'selected':''}>${label}</option>`).join('')}</select></label><p class="subtle">Applies immediately on this device only. Classic is the default. Your collection data is unchanged.</p><div class="layout-choices">${collectionLayouts.map(([key,label,description])=>`<button type="button" data-action="layout" data-layout="${key}" aria-pressed="${collectionLayout===key}"><span class="layout-sketch sketch-${key}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${label}</strong><small>${description}</small></button>`).join('')}</div>`;}
+function layoutPicker(){return `<label>Collection layout — this device<select id="default-layout">${collectionLayouts.map(([key,label])=>`<option value="${key}" ${collectionLayout===key?'selected':''}>${label}</option>`).join('')}</select></label><p class="subtle">Applies immediately on this device only. Models is the default. Your collection data is unchanged.</p><div class="layout-choices">${collectionLayouts.map(([key,label,description])=>`<button type="button" data-action="layout" data-layout="${key}" aria-pressed="${collectionLayout===key}"><span class="layout-sketch sketch-${key}" aria-hidden="true"><i></i><i></i><i></i></span><strong>${label}</strong><small>${description}</small></button>`).join('')}</div>`;}
 function modelSpecifications(r){return `<div class="model-specifications">${[['Colors','colors'],['Editions','editions'],['Mod. nr.','alias'],['Type','type'],['Battery','battery'],['Charger','charger'],['OS','os']].filter(([,key])=>modelValues(r,key)?.length||r[key]).map(([label,key])=>`<span><small>${label}</small>${cell(r,key)}</span>`).join('')}</div>`;}
 function layoutUnit(r,u){const i=r.instances.indexOf(u),overrides=['alias','type','os'].filter(k=>u[k]&&u[k]!==r[k]);return `<article class="layout-unit"><div class="layout-unit-photo">${unitImage(r,u)}</div><div class="layout-unit-name">${selectionBox(r,u)} <button class="link" data-action="unit-details" data-id="${r.id}" data-index="${i}">#${esc(u.inv)||'—'} · ${checkCell(r,u,"color",esc(u.color||"No color"))}</button><small>${esc(enumLabel(u.edition)||'Standard')} · ${esc(enumLabel(u.condition))}</small>${overrides.map(k=>`<small>${esc(k)}: ${checkCell(r,u,k,esc(u[k]))}</small>`).join('')}</div><div>${checkCell(r,u,"state",stateHTML(u.state))}<small>${checkCell(r,u,"location",esc(u.location||"No location"))}</small></div><div class="layout-unit-accessories"><small>Box ${checkCell(r,u,"box",triLabel(u.box))}</small><small>Battery ${checkCell(r,u,"battery_present",triLabel(u.battery_present))}</small></div><div class="layout-unit-actions">${checkSummary(r,u)}${actionButton(r,i)}</div></article>`;}
 function layoutModel(r,style,forceOpen=false){
@@ -476,11 +478,147 @@ function layoutModel(r,style,forceOpen=false){
  const units=shownUnits(r),open=forceOpen||expanded.has(r.id);
  return `<section class="layout-model ${style==='gallery'?'photo-model':''}"><div class="layout-model-heading">${image(r)}<button class="layout-model-title" data-action="expand" data-id="${r.id}" aria-expanded="${open}"><small>${esc(r.brand)} · MODEL${isWanted(r)?' · Wanted':''}</small><strong>${esc(r.model)}</strong></button><span class="number-pill">${live(r).length} phones</span><button data-action="edit" data-id="${r.id}">Model details</button></div>${checkSummary(r)}${modelSpecifications(r)}${acquireButton(r)}${open?`<div class="layout-model-units ${style==='gallery'?'photo-units':''}">${units.map(u=>layoutUnit(r,u)).join('')||'<p class="subtle">No individual phones yet.</p>'}</div><div class="layout-model-tools"><button class="primary" data-action="add-existing" data-id="${r.id}">${isWanted(r)?'Acquire phone':'+ Add phone'}</button><button data-action="history" data-id="${r.id}">History</button></div>`:`<button class="layout-open" data-action="expand" data-id="${r.id}">Show ${units.length} individual phones ▾</button>`}</section>`;
 }
+// Layout changes are per device. Model and inventory IDs still belong to the server.
+const galleryFallback=()=>['models','units'].includes(collectionLayout)&&['part','wish'].includes(currentView);
+const galleryMode=()=>['models','units'].includes(collectionLayout)&&!['incomplete','review','part','wish'].includes(currentView);
+let galleryChoice=null;
+
+function visibleUnits(r,query){
+ if(r.kind!=='phone')return [];
+ let view=currentView;
+ if(view.startsWith('saved-')){
+  const saved=db.settings.views?.[Number(view.slice(6))];
+  if(saved){view=saved.filter;query??=normal($('search').value||saved.query);}
+ }
+ query??=normal($('search').value);
+ const exact=/^#([^\s]+)$/.exec(query);
+ const tokens=query.split(/\s+/).map(normalizeSearch).filter(Boolean);
+ let entries=searchIndex.get(r);
+ if(!entries){entries=indexRecord(r);searchIndex.set(r,entries);}
+ return entries.filter(({unit:u,text})=>{
+  if(!u)return false;
+  if(view==='wish')return u.condition==='Wanted'&&matchesFilters(r,u)&&tokens.every(t=>text.includes(t));
+  if(!showWanted&&u.condition==='Wanted')return false;
+  if(['donors','untested','repair','incomplete','review','duplicates'].includes(view)&&!ACTIVE.includes(u.condition))return false;
+  if(view==='donors'&&!forParts(u))return false;
+  if(view==='untested'&&u.state!=='Netestiran')return false;
+  if(view==='repair'&&u.purpose!=='Za popravak'&&!['Neispravan','Djelimično ispravan'].includes(u.state))return false;
+  if(view==='review'&&fullyChecked(r,u))return false;
+  if(view==='incomplete'&&!needsCompletion(u))return false;
+  return matchesFilters(r,u)&&(exact?normal(u.inv)===exact[1]:tokens.every(t=>text.includes(t)));
+ }).map(entry=>entry.unit);
+}
+const selectableUnits=r=>galleryMode()?visibleUnits(r):shownUnits(r);
+function galleryCards(rows){
+ const result=[];
+ for(const r of rows){
+  if(r.kind!=='phone'||wantedOnly(r)){result.push({r,units:[],fallback:true});continue;}
+  const units=visibleUnits(r);
+  if(!units.length){if(!r.instances?.length)result.push({r,units:[],fallback:true});continue;}
+  if(collectionLayout==='units')for(const u of units)result.push({r,units:[u],u});
+  else result.push({r,units,u:units.length===1?units[0]:null});
+ }
+ return result;
+}
+function galleryPicture(r,u){
+ const own=u?.photos?.[0],src=own||r.image||r.photos?.[0];
+ const picture=src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:
+ `<svg viewBox="0 0 64 108" width="54" height="90" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><rect x="4" y="3" width="56" height="102" rx="12"/><rect x="11" y="16" width="42" height="44" rx="3"/><path d="M25 10h14M14 71h8m6 0h8m6 0h8M14 81h8m6 0h8m6 0h8M14 91h8m6 0h8m6 0h8"/></svg>`;
+ return `<span class="pl-picture">${picture}<small>${own?'My photo':src?'Catalog':'No photo'}</small></span>`;
+}
+function unitSummary(u){
+ if(!ACTIVE.includes(u.condition))return `<span class="pl-state">${esc(enumLabel(u.condition)||'Unknown')}</span>`;
+ return `<span class="pl-state">${stateHTML(u.state)}</span>`;
+}
+const plCount=n=>n+(n===1?' unit':' units');
+const plInventory=u=>u.inv!==''&&u.inv!=null?'#'+esc(u.inv):'Unnumbered';
+function plPrice(u){
+ return u.price!==null&&u.price!==undefined&&u.price!==''?esc(u.price)+' '+esc(amountCurrency(u)):'—';
+}
+function galleryTile({r,u,units},chosen){
+ const many=!u;
+ const meta=[r.released||r.introduced,many?plCount(units.length):[u.color,u.location].filter(Boolean).join(' · ')].filter(Boolean);
+ const key=`data-id="${esc(r.id)}"${u?' data-unit="'+esc(u.id)+'"':''}`;
+ return `<article class="pl-card${chosen?' is-current':''}" data-model-id="${esc(r.id)}" data-unit-count="${units.length}"${u?' data-unit-id="'+esc(u.id)+'"':''}>
+ <button type="button" class="pl-pick" data-action="pl-pick" ${key} aria-pressed="${chosen}">
+ ${galleryPicture(r,u)}<span class="pl-number">${many?'×'+units.length:plInventory(u)}</span>
+ <span class="pl-title">${esc(name(r))}</span><span class="pl-meta">${esc(meta.join(' · ')||'—')}</span>
+ ${many?'<span class="pl-all">View units ›</span>':unitSummary(u)}</button>
+ <label class="pl-select">${selectionBox(r,u)}</label></article>`;
+}
+function galleryUnitRows(r,units){
+ const indices=new Map(r.instances.map((u,i)=>[u.id,i]));
+ return `<div class="pl-rows">${units.map(u=>`<button type="button" data-action="unit-details" data-id="${esc(r.id)}" data-index="${indices.get(u.id)}"><b>${plInventory(u)}</b><span>${unitSummary(u)}<small>${esc([u.color,u.location].filter(Boolean).join(' · '))}</small></span><strong>${plPrice(u)}</strong><span>›</span></button>`).join('')}</div>`;
+}
+function galleryDetails({r,u,units}){
+ const id=esc(r.id),idx=u?r.instances.indexOf(u):null;
+ const more=`<div class="pl-more"><button data-action="add-existing" data-id="${id}">+ Add unit</button><button data-action="edit" data-id="${id}">Edit model</button></div>`;
+ const headline=`<div class="pl-detail-title"><h2>${esc(name(r))}</h2>${actionButton(r,idx)}</div>`;
+ if(!u)return headline+`<p class="subtle">${plCount(units.length)} · ${units.filter(x=>x.state==='Ispravan').length} working</p>`+galleryUnitRows(r,units)+more;
+ const facts=[['Variant',[u.alias||r.alias,u.type||r.type].filter(Boolean).join(' · ')],['Battery',r.battery]];
+ const src=u.photos?.[0]||r.image||r.photos?.[0];
+ return headline+`<p class="pl-meta">${plInventory(u)} · ${unitSummary(u)} ${esc(u.location)}</p>
+ ${src?`<button type="button" class="pl-zoom" data-action="photo" data-url="${esc(src)}" aria-label="View photo">${galleryPicture(r,u)}</button>`:galleryPicture(r,u)}
+ <dl>${facts.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v||'—')}</dd></div>`).join('')}<div><dt>Purchase</dt><dd>${plPrice(u)}</dd></div></dl>
+ <div class="pl-main-actions"><button class="primary" data-action="edit-unit" data-id="${id}" data-index="${idx}">Edit phone</button><button data-action="unit-details" data-id="${id}" data-index="${idx}">All details</button></div>
+ ${more}${checkSummary(r,u)}`;
+}
+function arrangeGalleryControls(){
+ const toolbar=document.querySelector?.('.collection-controls');
+ if(!toolbar)return;
+ const menu=toolbar.querySelector('.collection-more>div');
+ if(!menu)return;
+ for(const button of toolbar.querySelectorAll('[data-action="saved-filters"],#wanted-toggle,[data-action="locations"],#check-toggle,[data-action="select-visible"],[data-layout="list"],[data-layout="cards"]')){
+  if(galleryMode()){
+   if(button.parentElement===menu)continue;
+   button.plOrigin=document.createComment('control');
+   button.before(button.plOrigin);
+   menu.append(button);
+  }else if(button.plOrigin){
+   button.plOrigin.replaceWith(button);
+   delete button.plOrigin;
+  }
+ }
+}
+function renderPhoneGallery(host,rows){
+ const cards=galleryCards(rows);
+ const picked=cards.find(c=>!c.fallback&&c.r.id===galleryChoice?.model&&(!c.u||c.u.id===galleryChoice.unit))||
+   cards.find(c=>!c.fallback&&c.r.id===galleryChoice?.model)||cards.find(c=>!c.fallback);
+ const tiles=cards.map(c=>c.fallback?layoutModel(c.r,'model-cards'):galleryTile(c,c===picked)).join('');
+ host.innerHTML=`<div class="pl-shell${picked?'':' no-current'}"><div class="pl-grid">${tiles}</div>${picked?`<section class="pl-details" aria-label="Selected phone">${galleryDetails(picked)}</section>`:''}</div>`;
+ const count=cards.reduce((s,c)=>s+c.units.length,0);
+ const models=new Set(cards.filter(c=>!c.fallback).map(c=>c.r.id)).size;
+
+ if($('pl-model-count'))$('pl-model-count').textContent=String(models);
+ if($('pl-unit-count'))$('pl-unit-count').textContent=String(count);
+ return models+(models===1?' model':' models')+' · '+plCount(count);
+}
+async function selectGalleryItem(id,unitId){
+ const r=record(id);if(!r)return;
+ const units=visibleUnits(r),u=unitId?units.find(x=>x.id===unitId):null;
+ if(!units.length||(unitId&&!u))return;
+ galleryChoice={model:r.id,unit:u?.id};
+ if(window.matchMedia?.('(max-width: 800px)').matches){
+  if(u)await unitDetails(id,r.instances.indexOf(u));
+  else panel(name(r),`<div class="pl-unit-panel"><p>${plCount(units.length)}</p>${galleryUnitRows(r,units)}<button class="primary" data-action="add-existing" data-id="${esc(id)}">+ Add unit</button></div>`);
+  return;
+ }
+ const host=$('alternative-layout');
+ for(const el of host.querySelectorAll('.pl-card')){
+  const on=el.dataset.modelId===id&&(el.dataset.unitId||'')===(unitId||'');
+  el.classList.toggle('is-current',on);
+  el.querySelector('.pl-pick').setAttribute('aria-pressed',String(on));
+ }
+ const details=host.querySelector('.pl-details');
+ if(details){details.innerHTML=galleryDetails({r,u,units});details.scrollTop=0;}
+}
+
 function renderCollectionLayouts(rows){const host=$('alternative-layout');if(!host)return;
- const alternative=!['list','cards'].includes(collectionLayout)&&currentView!=='incomplete';host.hidden=!alternative||!rows.length;
+ const alternative=!galleryFallback()&&!['list','cards'].includes(collectionLayout)&&currentView!=='incomplete';host.hidden=!alternative||!rows.length;
  if(!alternative){host.innerHTML='';return;}
  $('table-wrap').hidden=true;$('card-grid').hidden=true;$('mobile-list').hidden=true;
  host.className='collection-layout layout-'+collectionLayout;
+ if(galleryMode())return renderPhoneGallery(host,rows);
  if(collectionLayout==='split'){
   if(!rows.some(r=>r.id===splitModelId))splitModelId=rows[0]?.id;
   const chosen=rows.find(r=>r.id===splitModelId);
@@ -509,7 +647,12 @@ function compareUnits(fieldsOpen=false){const entries=db.records.flatMap(r=>(r.i
 function renderWishlistOverview(){const host=$('wishlist-overview');if(!host)return;host.hidden=currentView!=='wish';if(host.hidden)return;const priorities={High:0,Medium:1,Low:2};const rows=filtered().filter(isWanted).sort((a,b)=>(priorities[a.wish_priority]??3)-(priorities[b.wish_priority]??3));host.innerHTML=`<div class="wishlist-plans">${rows.map(r=>`<article><strong>${esc(name(r))}</strong><span>${esc(r.wish_priority||'Priority not set')}</span><span>${r.wish_price!=null&&r.wish_price!==''?'Target: '+esc(r.wish_price)+' '+esc(amountCurrency(r)):'Target price not set'}</span><p>${esc(r.wish_note||'')}</p><button data-action="edit" data-id="${r.id}">Edit wishlist details</button>${acquireButton(r)}</article>`).join('')}</div>`;}
 
 let lastSmallScreen=null;
-function render(){renderFilters();renderWishlistOverview();document.documentElement.dataset.checkFocus=String(checkFocus);if($('check-toggle')){$('check-toggle').setAttribute('aria-pressed',String(checkFocus));$('check-toggle').textContent='To check'+(checkFocus?' · ON':'');}
+function render(){
+ document.documentElement.dataset.plGallery=galleryMode()?'true':'false';
+ arrangeGalleryControls();
+ if($('pl-model-count'))$('pl-model-count').textContent='';
+ if($('pl-unit-count'))$('pl-unit-count').textContent='';
+ renderFilters();renderWishlistOverview();document.documentElement.dataset.checkFocus=String(checkFocus);if($('check-toggle')){$('check-toggle').setAttribute('aria-pressed',String(checkFocus));$('check-toggle').textContent='To check'+(checkFocus?' · ON':'');}
  if($('wanted-toggle')){$('wanted-toggle').hidden=!['all','phone'].includes(currentView);$('wanted-toggle').textContent=showWanted?'Hide wanted list':'Show wanted list';$('wanted-toggle').setAttribute('aria-pressed',String(showWanted));}
  if($('add-wanted'))$('add-wanted').hidden=currentView!=='wish';
  if($('heading-add-phone'))$('heading-add-phone').hidden=currentView==='wish';
@@ -517,25 +660,31 @@ function render(){renderFilters();renderWishlistOverview();document.documentElem
  if($('sidebar-version'))$('sidebar-version').textContent='MyPhoneLibrary '+db.version;
  const activeFilters=Object.values(quickFilters).filter(Boolean).length;if($('filter-toggle'))$('filter-toggle').textContent='Filters'+(activeFilters?' ('+activeFilters+')':'');
  if(quickEdit)return;
- selectedUnits=new Set([...selectedUnits].filter(id=>db.records.some(r=>(r.instances||[]).some(u=>u.id===id))));
+ const rows=filtered();
+ if(selectedUnits.size){
+  // Never include a hidden sibling in a gallery bulk edit after narrowing the search.
+  const candidates=galleryMode()?rows.flatMap(selectableUnits):db.records.flatMap(r=>r.instances||[]);
+  const validIds=new Set(candidates.map(u=>u.id));
+  selectedUnits=new Set([...selectedUnits].filter(id=>validIds.has(id)));
+ }
  if($('bulk-tools'))$('bulk-tools').hidden=!selectedUnits.size;
  if($('bulk-count'))$('bulk-count').textContent=selectedUnits.size+' selected';
  document.querySelectorAll('[data-action="nav-view"]').forEach(el=>el.classList.toggle('active',el.dataset.view===currentView));
- const rows=filtered(), visible=db.settings.columns.filter(k=>columns.some(c=>c[0]===k)&&!unitOnlyColumns.includes(k));
+ const visible=db.settings.columns.filter(k=>columns.some(c=>c[0]===k)&&!unitOnlyColumns.includes(k));
  for(const mandatory of ['select','image','model','qty','actions'])if(!visible.includes(mandatory))visible.push(mandatory);
  visible.splice(visible.indexOf('image'),1);visible.unshift('image');visible.splice(visible.indexOf('select'),1);visible.unshift('select');
  const smallScreen=window.matchMedia?.('(max-width: 800px)').matches ?? false;
  lastSmallScreen=smallScreen;
- const listView=collectionLayout==='list' && !['incomplete','review'].includes(currentView);
+ const listView=(collectionLayout==='list'||galleryFallback()) && !['incomplete','review'].includes(currentView);
  $('collection-table').innerHTML=!smallScreen && listView ? `${tableColumns(visible)}<thead><tr>${visible.map(k=>`<th scope="col" draggable="${k!=='image'}" data-column-key="${k}" title="${k==='image'?'Image and expand control stay first':'Drag to reorder; click to sort'}" data-sort="${k}">${esc(columns.find(c=>c[0]===k)[1])}${sort.key===k?(sort.dir===1?' ↑':' ↓'):''}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${visible.map(k=>`<td data-column="${k}" class="${k==='model'?'model-cell':['colors','editions','state','note','location','type'].includes(k)?'wrap':''}">${cell(r,k)}</td>`).join('')}</tr>${expanded.has(r.id)?expandedRow(r,visible):''}`).join('')}</tbody>` : '';
  $('table-wrap').hidden=!rows.length||collectionLayout==='cards';$('card-grid').hidden=collectionLayout!=='cards'||!rows.length;$('card-grid').innerHTML=collectionLayout==='cards'?rows.map(phoneCard).join(''):'';document.querySelectorAll('[data-action="layout"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layout===(collectionLayout||'list'))));$('empty').hidden=rows.length>0;if(!rows.length&&$('empty').querySelector('h2')){$('empty').querySelector('h2').textContent=currentView==='wish'?'Your wishlist is empty':'No matching collection entries';$('empty').querySelector('p').textContent=currentView==='wish'?'Add a phone you would like to own. It stays separate until you acquire it.':'Add a phone, change the filters or show the wanted list.';}
  if($('mobile-list')){$('mobile-list').innerHTML=smallScreen && listView ? rows.map(mobileModel).join('') : '';$('mobile-list').hidden=collectionLayout==='cards'||!rows.length||currentView==='incomplete';}
  if($('completion-report')){$('completion-report').hidden=currentView!=='incomplete';if(currentView==='incomplete'){$('completion-report').innerHTML=completionReport(rows);$('table-wrap').hidden=true;$('card-grid').hidden=true;}}
- renderCollectionLayouts(rows);
+ const galleryCounts=renderCollectionLayouts(rows);
  if(currentView==='review'){for(const id of ['table-wrap','card-grid','mobile-list','alternative-layout','empty'])if($(id))$(id).hidden=true;$('completion-report').hidden=false;$('completion-report').innerHTML=reviewReport(rows);}
  const phones=db.records.filter(r=>r.kind==='phone'&&!wantedOnly(r)), units=phones.flatMap(live),parts=db.records.filter(r=>r.kind==='part');
  $('summary').innerHTML=[[phones.length,'models'],[units.length,'phones'],[parts.reduce((s,r)=>s+r.quantity,0),'parts / accessories'],[units.filter(u=>u.state==='Ispravan').length,'working'],[units.filter(u=>u.state==='Netestiran').length,'untested']].map(([v,l])=>`<div><strong>${v}</strong><span>${l}</span></div>`).join('');
- $('results').textContent=`${rows.length} / ${db.records.length} rows`;$('footer-count').textContent='MyPhoneLibrary '+db.version+' · '+new Date().toLocaleTimeString('en-GB');
+ $('results').textContent=galleryCounts||`${rows.length} / ${db.records.length} rows`;$('footer-count').textContent='MyPhoneLibrary '+db.version+' · '+new Date().toLocaleTimeString('en-GB');
 }
 function triLabel(v){return v===true?'✓ Yes':v===false?'No':'?';}
 function catalogCombo(category,value,attr='',required=false){
@@ -834,6 +983,7 @@ document.addEventListener('input',e=>{if(e.target.matches?.('[data-combo-query]'
 document.addEventListener('click',e=>{if(e.target.matches?.('[data-combo-query]'))openCombo(e.target.closest('.catalog-combo'),true);else if(!e.target.closest?.('.catalog-combo'))closeCombos();});
 document.addEventListener('click',async event=>{
  const target=event.target.closest('[data-action]');if(!target)return;const action=target.dataset.action,id=target.dataset.id;
+ const extraMenu=target.closest?.('.collection-more');if(extraMenu)extraMenu.open=false;
  try{
  document.querySelectorAll('.row-menu').forEach(m=>m.hidePopover?.());
  if(quickEdit&&!['quick-start','quick-save','quick-cancel','combo-toggle','combo-select'].includes(action)){if(!confirm('Discard the unsaved cell change?'))return;quickEdit=null;render();}
@@ -848,7 +998,8 @@ document.addEventListener('click',async event=>{
  case 'quick-start':startQuick(target);break;
  case 'quick-save':await saveQuick();break;
  case 'quick-cancel':quickEdit=null;render();break;
- case 'select-visible':for(const r of filtered())for(const u of shownUnits(r))selectedUnits.add(u.id);render();break;
+ case 'pl-pick':await selectGalleryItem(id,target.dataset.unit);break;
+ case 'select-visible':for(const r of filtered())for(const u of selectableUnits(r))selectedUnits.add(u.id);render();break;
  case 'select-clear':selectedUnits.clear();render();break;
  case 'toggle-check-focus':checkFocus=!checkFocus;render();break;
  case 'review-checks':reviewChecks(id,target.dataset.unit);break;
@@ -886,7 +1037,7 @@ document.addEventListener('click',async event=>{
  case 'toggle-wanted':showWanted=!showWanted;render();break;
  case 'add-wanted':addWanted();break;
  case 'acquire-wanted':if($('editor').open&&!closeEditor())break;$('panel').close();acquireWanted(id);break;
- case 'add-phone':if(currentView==='wish')addWanted();else addPhone();break;case 'add-part':addPart();break;case 'add-existing':addPhone(id);break;
+ case 'add-phone':if(currentView==='wish')addWanted();else addPhone();break;case 'add-part':addPart();break;case 'add-existing':if($('panel').open&&target.closest('.pl-unit-panel'))closePanel();addPhone(id);break;
  case 'edit':showEditor(id);break;case 'edit-unit':showEditor(id,Number(target.dataset.index));break;
  case 'expand':expanded.has(id)?expanded.delete(id):expanded.add(id);render();break;
  case 'close-editor':closeEditor();break;case 'close-panel':closePanel();break;
@@ -993,7 +1144,7 @@ document.addEventListener('change',async e=>{const el=e.target;try{
  if(el.id==='default-layout'){setCollectionLayout(el.value);return;}
  if(el.dataset.quickFilter){quickFilters[el.dataset.quickFilter]=el.value;render();return;}
  if(el.id==='editor-unit-select'){readDraft();editorRender(Number(el.value));return;}
- if(el.dataset.selectRecord){const r=record(el.dataset.selectRecord);for(const u of shownUnits(r))if(!el.dataset.selectUnit||u.id===el.dataset.selectUnit){if(el.checked)selectedUnits.add(u.id);else selectedUnits.delete(u.id);}render();return;}
+ if(el.dataset.selectRecord){const r=record(el.dataset.selectRecord);for(const u of selectableUnits(r))if(!el.dataset.selectUnit||u.id===el.dataset.selectUnit){if(el.checked)selectedUnits.add(u.id);else selectedUnits.delete(u.id);}render();return;}
  if(['imei','imei2'].includes(el.dataset.u))imeiWarnings();
  if(el.matches('[data-r="brand"],[data-r="model"]')){matchModel();refreshBatterySuggestions();refreshModelOptions(draft?.brand);if($('editor-charger-suggestions'))$('editor-charger-suggestions').innerHTML=chargerSuggestionsHTML(draft);}
  if(el.id==='view'){const v=el.value;if(v.startsWith('saved-'))$('search').value=db.settings.views[Number(v.slice(6))]?.query||'';render();}
