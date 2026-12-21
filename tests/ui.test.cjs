@@ -33,7 +33,8 @@ console.log('UI: retained draft fields/photos, refreshed catalogs, Clear data, c
 
 const unitForm=vm.runInContext('unitHTML(blankUnit(),0,true)',context);
 assert.ok(!unitForm.includes('data-u="type"'));assert.ok(!unitForm.includes('Originality'));
-assert.match(unitForm,/Wanted/);assert.match(unitForm,/Purchase price \(KM\)/);assert.ok(!unitForm.includes('data-u="currency"'));assert.ok(!unitForm.includes('value="CHF"'));
+assert.match(unitForm,/Wanted/);assert.match(unitForm,/Purchase price \(KM\)/);assert.ok(unitForm.includes('data-u="currency"'));
+for (const code of ['KM','CHF','EUR','USD']) assert.ok(unitForm.includes('value="'+code+'"'));
 assert.equal(vm.runInContext('opts.condition.length',context),2);
 const imageCell=vm.runInContext("cell(db.records[0],'image')",context);
 assert.match(imageCell,/expand-model/);assert.ok(!vm.runInContext("cell(db.records[0],'model')",context).includes('data-action="expand"'));
@@ -140,8 +141,8 @@ console.log('Purchase dates: fixed day.month.year display, ISO storage, leap yea
 
 // Comparison must cover entered, imported and custom details without hiding false or zero.
 const compared=JSON.parse(vm.runInContext(`JSON.stringify(comparisonRows([
- {r:{brand:'Nokia',model:'N97 Mini',os:'Symbian',specs:{Memory:'8 GB',Camera:'5 MP',Empty:' '},custom:{country:'Finland',flag:false}},u:{memory:'8 GB',firmware:'V 30',imei:'123',matching_box:false,price:0,purchase_date:'2026-09-25',note:'<script>x</script>'}},
- {r:{brand:'Nokia',model:'6500 Slide',os:'S40',specs:{Camera:'3.2 MP'},custom:{}},u:{os:'Override',price:null,note:' '}}
+ {r:{brand:'Nokia',model:'N97 Mini',os:'Symbian',specs:{Memory:'8 GB',Camera:'5 MP',Empty:' '},custom:{country:'Finland',flag:false}},u:{memory:'8 GB',firmware:'V 30',imei:'123',matching_box:false,price:0,price_recorded:true,purchase_date:'2026-09-25',note:'<script>x</script>'}},
+ {r:{brand:'Nokia',model:'6500 Slide',os:'S40',specs:{Camera:'3.2 MP'},custom:{}},u:{os:'Override',price:0,note:' '}}
 ]))`,context));
 const comparison=new Map(compared.map(r=>[r.label,r.values]));
 assert.deepEqual(comparison.get('Memory'),['8 GB','']);assert.deepEqual(comparison.get('Operating system'),['Symbian','Override']);
@@ -150,3 +151,5 @@ assert.deepEqual(comparison.get('Purchased'),['25.09.2026','']);assert.deepEqual
 assert.deepEqual(comparison.get('Specification: Memory'),['8 GB','']);assert.ok(!comparison.has('Specification: Empty'));assert.ok(!comparison.has('Serial number'));assert.ok(!comparison.has('Battery included'));
 assert.ok(comparison.has('Firmware'));assert.ok(comparison.has('IMEI'));
 console.log('Comparison: complete unit/model/import/custom details, inheritance, empty rows, false/zero and date formatting passed.');
+
+assert.equal(vm.runInContext("amountCurrency({currency:'CHF',price:0,price_recorded:true})",context),'CHF');

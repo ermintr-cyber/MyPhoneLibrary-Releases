@@ -34,7 +34,15 @@ let submitted;context.fetch=async(path,init)=>({ok:true,json:async()=>{if(path==
  assert.match(report,/collection-print/);
  const timeline=vm.runInContext("collectionChart(['2009','2007','2009','2005'],'Release year',x=>x)",context);
  assert.ok(timeline.indexOf('2005')<timeline.indexOf('2007')&&timeline.indexOf('2007')<timeline.indexOf('2009'));
- assert.equal(timeline.match(/max="2"/g).length,3);
+ // The denominator is the number of phones, so a lone unit is now 25% rather than half a bar.
+ assert.equal(timeline.match(/max="4"/g).length,3);
+ assert.equal(timeline.match(/25%/g).length,2);assert.equal(timeline.match(/50%/g).length,1);
+ const stats=vm.runInContext("investments([{u:{id:'1',price:30,value:0}},{u:{id:'2',price:0,price_recorded:true,value:0,value_recorded:true}},{u:{id:'3',price:0}}],[{instance_id:'1',cost:6,currency:'CHF'}])",context);
+ assert.equal(stats[0].priced,2);assert.equal(stats[0].valued,1);assert.equal(stats[0].min,0);assert.equal(stats[0].max,3000);
+ assert.equal(stats[1].priced,0);assert.equal(stats[1].invested,600);assert.equal(stats[1].code,'CHF');
+ assert.match(vm.runInContext("costCards([{u:{price:210}},{u:{price:0,price_recorded:true}},{u:{price:0}},{u:{price:0}}],true)",context),/105.00 KM/);
+ assert.match(vm.runInContext("costCards([{u:{value:0,value_recorded:true}}])",context),/data-cost="Estimate".*?<b>0.00 KM/);
+ assert.match(vm.runInContext("costCards([{u:{value:0}}])",context),/data-cost="Estimate".*?Not entered/);
  assert.equal(vm.runInContext("historyDate('2026-09-25T11:30:00')",context),'25.09.2026. 11:30');
  assert.match(vm.runInContext("completenessHTML({})",context),/Not checked<\/span> <small/);
  assert.match(report,/<svg aria-hidden/);

@@ -35,7 +35,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html import unescape
 
-VERSION = '2.0.0'
+VERSION = '2.0.1'
 PRODUCT = 'MyPhoneLibrary'
 BASE = Path(__file__).resolve().parent
 sys.path.insert(0,str(BASE))
@@ -254,7 +254,11 @@ class Store:
                 if u['inv'] in used: raise ValueError('Inventory number already exists: '+u['inv'])
                 used.add(u['inv'])
                 u['rating']=number(item.get('rating'),0,5,True)
-                for k in ('price','value'): u[k]=number(item.get(k),0,100000000)
+                for k in ('price','value'):
+                    u[k]=number(item.get(k),0,100000000)
+                    # Before 2.0.1 unknown amounts and intentional zeroes were both stored as 0.
+                    # Preserve the numeric values for older clients and exports.
+                    u[k+'_recorded']=bool(u[k]) or (item.get(k) not in ('',None) and item.get(k+'_recorded') is True)
                 for k in ('box','battery_present','charger_present','manual','headphones','matching_box'):
                     v=item.get(k);u[k]=v if v is True or v is False else None
                 if len(item.get('photos',[]))>100:raise ValueError('Maximum 100 photos per unit.')
@@ -277,7 +281,10 @@ class Store:
                     self.log(c,rid,'Loan closed',{key:previous.get(key,'') for key in ('inv','borrower','loan_date','loan_due')})
                 model_keys=('brand','model','alias','type','os','battery','charger','gsm','wiki','released','introduced','note','image','photos','specs','custom','to_check')
                 model_changed=bool(old and any(r.get(k)!=old.get(k) for k in model_keys))
-                unit_changed=bool(previous and any(u.get(k)!=previous.get(k) for k in u))
+                before=dict(previous)
+                for amount in ('price','value'):
+                    before.setdefault(amount+'_recorded', bool(previous.get(amount)))
+                unit_changed=bool(previous and any(before.get(k)!=v for k,v in u.items()))
                 action=item.get('verification_action')
                 if action not in (None,'complete','reopen'):raise ValueError('Unknown review action.')
                 pending=bool(r['to_check'] or u['to_check'])
@@ -627,10 +634,33 @@ class Store:
                 inv={'id':ident(),'at':stamp(),'location':loc,'include_sublocations':include_sublocations,'expected':expected,'found':{},'closed':None}
             c.execute('INSERT OR REPLACE INTO inventories VALUES(?,?)',(inv['id'],dump(inv)))
             return inv
-    def all_data(self):
+    @staticmethod
+    def trash_times(c,trash):
+        # The audit log uses the parent record ID for an individual phone.
+        # Keep this display-only metadata separate from imported and restored records.
+        pending={r['id'] for r in trash}
+        times={}
+        if not pending:return times
+        for item in c.execute("SELECT at,record_id,action,data FROM history WHERE action IN (?,?) ORDER BY id DESC",('Premještanje u korpu','Phone moved to trash')):
+            rid=item['record_id']
+            if item['action']=='Phone moved to trash':
+                try:
+                    details=json.loads(item['data'])
+                except (TypeError,ValueError):
+                    continue
+                rid=details.get('trash_id') if isinstance(details,dict) else None
+            if isinstance(rid,str) and rid in pending:
+                times[rid]=item['at']
+                pending.remove(rid)
+                if not pending:break
+        return times
+    def all_data(self, *, include_trash_times=True):
         with self.lock,self.connect() as c:
             catalog=self.catalog(c)
-            return {'catalog':catalog,'data_directory':str(self.directory),'backup_default':str(self.backups),'product':PRODUCT,'version':VERSION,'schema':1,'at':stamp(),'records':self.records(c),'trash':self.records(c,True),'settings':self.meta('settings',DEFAULTS,c), **{t:[json.loads(x[0]) for x in c.execute('SELECT data FROM '+t+' ORDER BY rowid DESC')] for t in ('repairs','movements','inventories')}}
+            trash=self.records(c,True)
+            data={'catalog':catalog,'data_directory':str(self.directory),'backup_default':str(self.backups),'product':PRODUCT,'version':VERSION,'schema':1,'at':stamp(),'records':self.records(c),'trash':trash,'settings':self.meta('settings',DEFAULTS,c), **{t:[json.loads(x[0]) for x in c.execute('SELECT data FROM '+t+' ORDER BY rowid DESC')] for t in ('repairs','movements','inventories')}}
+            if include_trash_times:data['trash_times']=self.trash_times(c,trash)
+            return data
     def backup_status(self):
         settings=self.meta('settings',DEFAULTS);saved=self.meta('backup_results',{})
         result=[]
@@ -1191,7 +1221,7 @@ class Handler(BaseHTTPRequestHandler):
                 with self.server.state_lock:self.server.sessions.clear()
                 return self.send(200,result)
             if path=='/api/export' and not post:
-                return self.send(200,store.all_data(),extra={'Content-Disposition':'attachment; filename="MyPhoneLibrary-export.json"'})
+                return self.send(200,store.all_data(include_trash_times=False),extra={'Content-Disposition':'attachment; filename="MyPhoneLibrary-export.json"'})
             if path=='/api/update-state' and not post:
                 pending=store.directory/'pending-update/app-manifest.json'
                 target=json.loads(pending.read_text(encoding='utf-8'))['version'] if pending.exists() else None

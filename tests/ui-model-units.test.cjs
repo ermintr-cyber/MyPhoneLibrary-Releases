@@ -130,6 +130,31 @@ async function main() {
   assert.equal(run('visibleUnits(db.records[0]).length'), 5);
   run("currentView='wish'");
   assert.equal(run('visibleUnits(db.records[0]).map(u=>u.id).join(",")'), 'wish');
+  // Gallery sorting works on the visible units only and keeps original record indexes.
+  run(`
+   currentView='phone';collectionLayout='units';
+   const sortedPhones=[
+    {id:'a',kind:'phone',brand:'Nokia',model:'Z',released:'01.10.2007',instances:[
+      {id:'a1',inv:'11',condition:'U kolekciji',price:50,currency:'KM',purchase_date:'2026-09-21'},
+      {id:'a2',inv:'3',condition:'U kolekciji',price:100,currency:'KM',purchase_date:'01.05.2026'}]},
+    {id:'b',kind:'phone',brand:'Apple',model:'A',released:'2007-05',instances:[
+      {id:'b1',inv:'2',condition:'U kolekciji',price:0,currency:'KM',price_recorded:true,purchase_date:'2026-07-01'}]},
+    {id:'c',kind:'phone',brand:'Siemens',model:'C',instances:[
+      {id:'c1',inv:'8',condition:'U kolekciji',price:0,currency:'KM'}]}];
+   db.records=sortedPhones;
+  `);
+  const original=run('JSON.stringify(db.records)');
+  const order=(key,dir=1)=>run(`updateGallerySort({key:"${key}",dir:${dir}});galleryCards(filtered()).map(c=>c.units[0].id).join(',')`);
+  assert.equal(order('inv'),'b1,a2,c1,a1','Use numeric inventory order across models');
+  assert.equal(order('brand'),'b1,a2,a1,c1');
+  assert.equal(order('released'),'b1,a2,a1,c1');
+  assert.equal(order('released',-1),'a2,a1,b1,c1','Missing dates stay at the end');
+  assert.equal(order('price'),'b1,a1,a2,c1','Explicit zero precedes known prices and missing values stay last');
+  assert.equal(order('purchase_date'),'a2,b1,a1,c1');
+  run('collectionLayout="models"');
+  assert.equal(order('purchase_date',-1),'a1,b1,c1','Use newest visible acquisition for each model');
+  assert.equal(storage.get('mpl-gallery-sort'),JSON.stringify({key:'purchase_date',dir:-1}));
+  assert.equal(run('JSON.stringify(db.records)'),original);
   console.log('Models and units: layout preferences, five individual Nokias, filters, selection and data isolation passed.');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

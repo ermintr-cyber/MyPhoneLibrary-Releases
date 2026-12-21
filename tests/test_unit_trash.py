@@ -27,6 +27,27 @@ class UnitTrashTests(unittest.TestCase):
         self.s.save_record({'kind':'phone','brand':'Nokia','model':'N95','instances':[{'inv':'1'}]})
         t=self.s.records(trash=True)[0];self.s.trash(t['id'],t['rev'],True)
         self.assertNotEqual(self.s.records()[0]['instances'][0]['inv'],'1')
+    def test_trash_timestamps_are_separate_from_saved_data(self):
+        from unittest.mock import patch
+        first='2026-11-01T12:00:00+00:00'
+        second='2026-11-02T13:00:00+00:00'
+        latest='2026-11-03T14:00:00+00:00'
+        self.assertEqual(self.s.all_data()['trash_times'],{})
+        with patch('server.stamp',return_value=first):
+            tid=self.s.trash_unit(self.r['id'],self.r['instances'][0]['id'],self.r['rev'])
+        r=self.s.records()[0]
+        with patch('server.stamp',return_value=second):
+            self.s.trash(r['id'],r['rev'])
+        snapshot=self.s.all_data()
+        self.assertNotIn('trash_times',self.s.all_data(include_trash_times=False))
+        self.assertEqual(snapshot['trash_times'],{tid:first,r['id']:second})
+        self.assertEqual(snapshot['trash'],self.s.records(trash=True))
+        parent=next(x for x in snapshot['trash'] if x['id']==r['id'])
+        self.s.trash(parent['id'],parent['rev'],True)
+        self.assertEqual(self.s.all_data()['trash_times'],{tid:first})
+        with patch('server.stamp',return_value=latest):
+            self.s.trash(r['id'],self.s.records()[0]['rev'])
+        self.assertEqual(self.s.all_data()['trash_times'],{tid:first,r['id']:latest})
     def test_parent_trash_restore_and_purge_guard(self):
         tid=self.s.trash_unit(self.r['id'],self.r['instances'][0]['id'],self.r['rev'])
         r=self.s.records()[0];self.s.trash(r['id'],r['rev'])

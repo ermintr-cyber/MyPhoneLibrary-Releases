@@ -36,9 +36,11 @@ assert.equal(await page.evaluate(()=>searchMatches({kind:'phone',brand:'Nokia',m
 await page.evaluate(()=>quickFilters.location='Box');assert.equal(await page.evaluate(()=>searchMatches({kind:'phone',brand:'Nokia',model:'N97 Mini',type:'RM-555',instances:[{color:'Black',location:'Box',product_code:'0591234'}]},'Nokia RM555 0591234')),true);
 // Choosing a photo changes only that unit; save-and-next submits and clears identifiers.
 await page.evaluate(()=>{$('panel').close();panelRoute=null;panelDirty=false;phoneDraft=null;catalogReturn=null;quickFilters={};db.records[0].instances[0].photos=['https://example.com/a.jpg','https://example.com/b.jpg'];showEditor('a',0);});
+const tabTo=async id=>page.locator('.pf-nav [aria-controls="'+id+'"]').click();
+await tabTo('pf-photos');
 await page.locator('[data-action=main-unit-photo]').click();assert.equal(await page.evaluate(()=>draft.instances[0].photos[0]),'https://example.com/b.jpg');
 await page.evaluate(()=>{api=async(path,data)=>{if(path==='/api/record'){const r=clone(data.record);r.rev=2;db.records=[r];return r;}if(path==='/api/data')return db;return {};};});
-await page.locator('#save-add-another').click();assert.equal(await page.locator('#editor').evaluate(el=>el.open),true);assert.equal(await page.evaluate(()=>mode),'add');assert.equal(await page.evaluate(()=>draft.instances.length),3);assert.equal(await page.evaluate(()=>addUnit.inv),'3');assert.equal(await page.evaluate(()=>addUnit.imei||''),'');assert.equal(await page.evaluate(()=>addUnit.photos.length),0);assert.equal(await page.evaluate(()=>db.records[0].instances[0].photos[0]),'https://example.com/b.jpg');
+await page.locator('#pf-save-options summary').click();await page.locator('#save-add-another').click();assert.equal(await page.locator('#editor').evaluate(el=>el.open),true);assert.equal(await page.evaluate(()=>mode),'add');assert.equal(await page.evaluate(()=>draft.instances.length),3);assert.equal(await page.evaluate(()=>addUnit.inv),'3');assert.equal(await page.evaluate(()=>addUnit.imei||''),'');assert.equal(await page.evaluate(()=>addUnit.photos.length),0);assert.equal(await page.evaluate(()=>db.records[0].instances[0].photos[0]),'https://example.com/b.jpg');
 console.log('Filters, code search, main photo and Save and add another passed.');
 await page.evaluate(()=>{dirty=false;phoneDraft=null;$('editor').close();db.records[0].battery='BL-6F';db.catalog.push({id:'bl6f',category:'battery',name:'BL-6F',description:'retained legacy description',source:'https://example.com',specs:{Legacy:'keep'},compatible:[]});catalogEditor('battery','bl6f');});
 assert.equal(await page.locator('[data-battery-spec]').count(),9);assert.equal(await page.locator('#catalog-source').count(),1);assert.equal(await page.locator('#catalog-description').count(),1);assert.equal(await page.locator('[data-catalog-compatible]').count(),0);assert.ok((await page.locator('#panel-body').textContent()).includes('N73'));
@@ -113,7 +115,8 @@ await page.setViewportSize({width:1500,height:1000});
 await page.evaluate(()=>{$('panel').close();$('editor').close();panelRoute=null;panelDirty=false;phoneDraft=null;dirty=false;currentView='wish';showWanted=false;quickFilters={};db.records=[];db.catalog.push({id:'two-mm',category:'charger',name:'2mm',compatible:[]});
  window.failWishlistSave=false;
  api=async(path,data)=>{if(path==='/api/record'){if(window.failWishlistSave)throw Error('Simulated save conflict');const r=clone(data.record);r.id=r.id||'wanted-dom';r.rev=(r.rev||0)+1;r.instances.forEach((u,i)=>u.id=u.id||'unit-'+i);db.records=db.records.filter(x=>x.id!==r.id).concat([r]);return r;}if(path==='/api/data')return db;return {};};render();});
-await page.locator('#add-wanted').click();
+assert.equal(await page.locator('#add-wanted').isVisible(),false);
+await page.locator('#empty [data-action=add-wanted]').click();
 await page.locator('.catalog-combo[data-category=brand] [data-combo-query]').fill('Nokia');
 await page.locator('.catalog-combo[data-category=brand] [role=option]').filter({hasText:'Nokia'}).first().click();
 await page.locator('[data-r=model]').fill('N95 8GB');await page.locator('[data-r=model]').press('Tab');
@@ -123,6 +126,7 @@ assert.equal(await page.locator('[data-u=imei]').count(),0);
 await page.locator('#record-save').click();
 await page.waitForFunction(()=>!$('editor').open);
 assert.equal(await page.evaluate(()=>db.records[0].instances.length),0);
+assert.equal(await page.locator("#add-wanted").isVisible(),true);
 assert.equal(await page.evaluate(()=>db.records[0].wishlist),true);
 await page.evaluate(()=>{currentView='all';render();});
 assert.equal(await page.locator('#table-wrap').isVisible(),false);
@@ -135,7 +139,7 @@ await page.screenshot({path:'mobile-wishlist-118.png',fullPage:true});
 await page.locator('#mobile-list [data-action=acquire-wanted]').click();
 await page.locator('#editor [data-action=close-editor]').first().click();assert.equal(await page.evaluate(()=>db.records[0].wishlist),true);
 await page.locator('#mobile-list [data-action=acquire-wanted]').click();
-await page.locator('[data-u=imei]').fill('987654321012345');
+await tabTo('unit-fields-heading');await page.locator('[data-u=imei]').fill('987654321012345');
 await page.evaluate(()=>window.failWishlistSave=true);await page.locator('#record-save').click();
 assert.match(await page.locator('#editor-error').textContent(),/Simulated save conflict/);
 assert.equal(await page.evaluate(()=>db.records[0].instances.length),0);
@@ -146,7 +150,7 @@ await page.evaluate(()=>{currentView='all';showWanted=false;render();addPhone();
 await page.locator('.catalog-combo[data-category=brand] [data-combo-query]').fill('Nokia');await page.locator('.catalog-combo[data-category=brand] [role=option]').filter({hasText:'Nokia'}).first().click();
 await page.locator('[data-r=model]').fill('N95 8GB');await page.locator('[data-r=model]').press('Tab');
 assert.equal(await page.locator('[data-effective=alias]').inputValue(),'N95-2');assert.equal(await page.locator('[data-r=battery]').inputValue(),'BL-6F');
-await page.locator('[data-u=imei]').fill('987654321012345');await page.locator('[data-u=imei]').press('Tab');assert.match(await page.locator('#imei-warning').textContent(),/Duplicate IMEI/);
+await tabTo('unit-fields-heading');await page.locator('[data-u=imei]').fill('987654321012345');await page.locator('[data-u=imei]').press('Tab');assert.match(await page.locator('#imei-warning').textContent(),/Duplicate IMEI/);
 await page.evaluate(()=>{dirty=false;$('editor').close();phoneDraft=null;const r=db.records[0];r.instances[0].box=null;r.instances[0].battery_present=false;db.records.push({id:'spare',kind:'part',model:'Spare BL-6F',catalog_item:'BL-6F',quantity:2,reserved:1,location:'Shelf',instances:[]});currentView='incomplete';render();});
 assert.match(await page.locator('#completion-report').textContent(),/Missing: Battery/);assert.match(await page.locator('#completion-report').textContent(),/1 available/);
 assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -209,7 +213,8 @@ await page.evaluate(()=>{phoneDraft=null;catalogReturn=null;panelDirty=false;$('
 assert.equal(await page.locator('[data-check-field=os]').count(),1);
 assert.equal(await page.locator('[data-check-field="custom:test-extra"]').count(),1);
 const coverage=await page.evaluate(()=>[...$('editor-content').querySelectorAll('[data-r],[data-u],[data-effective],[data-custom]')].every(el=>!!el.closest('.checkable-field')?.querySelector('[data-check-field]')));assert.equal(coverage,true);
-await page.locator('[data-check-field=os]').check();await page.locator('[data-check-field=imei]').check();await page.locator('[data-check-field="custom:test-extra"]').check();
+await page.locator('[data-check-field=os]').check();await page.locator('[data-check-field="custom:test-extra"]').check();
+await tabTo('unit-fields-heading');await page.locator('[data-check-field=imei]').check();
 await page.evaluate(()=>{readDraft();window.checkDraft=clone(draft);});assert.equal(await page.evaluate(()=>window.checkDraft.to_check.includes('os')),true);assert.equal(await page.evaluate(()=>window.checkDraft.instances[0].to_check.includes('imei')),true);
 await page.locator('#record-save').click();assert.equal(await page.locator('#editor').evaluate(e=>e.open),false);
 await page.evaluate(()=>{window.reviewRecord=db.records.find(r=>r.model==='Review fields');showEditor(window.reviewRecord.id,0);});
@@ -293,10 +298,11 @@ console.log('DOM: Multiple summaries, desktop hover/focus/Escape, mobile tap, in
 // Purchase date uses a fixed day.month.year input regardless of device locale.
 await page.setViewportSize({width:1500,height:950});
 await page.evaluate(()=>{dirty=false;$('panel').close();db.records[0].instances[0].purchase_date='2026-09-25';showEditor(db.records[0].id,0);});
+await tabTo('pf-purchase');
 const purchaseDate=page.locator('#editor [data-u=purchase_date]');assert.equal(await purchaseDate.getAttribute('type'),'text');assert.equal(await purchaseDate.inputValue(),'25.09.2026');assert.equal(await purchaseDate.getAttribute('placeholder'),'dd.mm.yyyy');
 await purchaseDate.fill('31.02.2026');assert.equal(await purchaseDate.evaluate(el=>el.checkValidity()),false);
 await purchaseDate.fill('29.02.2024');assert.equal(await purchaseDate.evaluate(el=>el.checkValidity()),true);await page.evaluate(()=>readDraft());assert.equal(await page.evaluate(()=>draft.instances[0].purchase_date),'2024-02-29');
-await page.evaluate(()=>{window.datePayload=clone(draft);db.records[0]=clone(draft);dirty=false;$('editor').close();showEditor(db.records[0].id,0);});assert.equal(await purchaseDate.inputValue(),'29.02.2024');
+await page.evaluate(()=>{window.datePayload=clone(draft);db.records[0]=clone(draft);dirty=false;$('editor').close();showEditor(db.records[0].id,0);});await tabTo('pf-purchase');assert.equal(await purchaseDate.inputValue(),'29.02.2024');
 await page.setViewportSize({width:393,height:851});assert.equal(await purchaseDate.inputValue(),'29.02.2024');await purchaseDate.fill('01.12.2025');await page.evaluate(()=>readDraft());assert.equal(await page.evaluate(()=>draft.instances[0].purchase_date),'2025-12-01');
 await purchaseDate.fill('');await page.evaluate(()=>readDraft());assert.equal(await page.evaluate(()=>draft.instances[0].purchase_date),'');
 await page.evaluate(()=>{dirty=false;$('editor').close();setCollectionLayout('grouped');});
@@ -346,10 +352,21 @@ for(const width of [1440,820,393,320]){
  const bounds=await page.locator('.collection-more>div').boundingBox();
  assert.ok(bounds&&bounds.x>=-1&&bounds.x+bounds.width<=width+1,'More menu within '+width+' px');
  await page.locator('.collection-more summary').click();
+ assert.equal(await page.locator('.pl-select').count(),0,'Photos stay clear outside selection mode');
+ await page.locator('#pl-sort').selectOption('released:-1');
+ assert.equal(await page.locator('.pl-card').first().getAttribute('data-model-id'),'model-3');
+ await page.locator('#pl-sort').selectOption('inv:1');
+ assert.equal(await page.locator('.pl-card').first().getAttribute('data-model-id'),'model-0');
+ await page.locator('#pl-select-mode').click();
  await page.locator('[data-model-id="model-0"] .pl-select').click();
  assert.equal(await page.evaluate(()=>selectedUnits.size),5);
  await page.locator('[data-model-id="model-0"] .pl-select').click();
  assert.equal(await page.evaluate(()=>selectedUnits.size),0);
+ await page.locator('[data-model-id="model-0"] .pl-pick').click();
+ assert.equal(await page.evaluate(()=>selectedUnits.size),5,'Tapping the card selects in selection mode');
+ await page.locator('#pl-select-mode').click();
+ assert.equal(await page.evaluate(()=>selectedUnits.size),0);
+ assert.equal(await page.locator('.pl-select').count(),0);
  await page.locator('[data-model-id="model-0"] .pl-pick').click();
  const list=width>800?'.pl-details':'.pl-unit-panel';
  assert.equal(await page.locator(list+' .pl-rows button').count(),5);
@@ -422,10 +439,79 @@ for(const heading of ['unit-fields-heading','pf-accessories','pf-purchase','pf-p
  await jump.click();
  await page.locator('.pf-nav [aria-current="location"][aria-controls="'+heading+'"]').waitFor({timeout:3000});
  assert.ok(await page.locator('#editor').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ assert.equal(await page.locator('#editor .phone-form-grid:visible').count(),1);
+ assert.equal(await page.locator('#editor .phone-form-grid:visible #'+heading).count(),1);
 }
 assert.equal(await page.locator('#editor [data-r=model]').inputValue(),'6600');
+await tabTo('pf-accessories');
+await page.locator('[data-kit=box] button[data-value=true]').click();
+assert.equal(await page.locator('[data-kit=matching_box]').isVisible(),true);
+assert.match(await page.locator('.pf-kit-progress').textContent(),/1\/5 included/);
+await page.locator('[data-kit=box] button[data-value=false]').click();
+assert.equal(await page.locator('[data-kit=matching_box]').isVisible(),false);
+await page.locator('[data-kit=manual] button[data-value=true]').click();
+await tabTo('pf-purchase');
+await page.locator('[data-u=currency]').selectOption('CHF');
+await page.locator('[data-u=price]').fill('0');
+await page.locator('#pf-date-picker').fill('2024-02-29');
+assert.equal(await page.locator('[data-date-dmy]').inputValue(),'29.02.2024');
+assert.deepEqual(await page.evaluate(()=>{readDraft();const u=draft.instances.at(-1);return [u.price_recorded,u.value_recorded,u.price,u.currency,u.box,u.manual,u.charger_present];}),[true,false,0,'CHF',false,true,null]);
+await tabTo('pf-photos');
+await page.locator('#record-save').click();
+assert.equal(await page.locator('.model-fields').isVisible(),true);
+assert.equal(await page.evaluate(()=>document.activeElement.hasAttribute('data-combo-query')),true);
+await tabTo('pf-purchase');
+assert.equal(await page.locator('[data-u=price]').inputValue(),'0');
 await page.evaluate(()=>{dirty=false;closeEditor();});
 console.log('DOM: 2.0 photos, Android Back, unit repairs, editor navigation and draft retention passed.');
+// My Toolbox places a native menu over the top right corner of its WebView.
+// A visible button can still be covered by the sticky page header or the menu.
+const mobile=await browser.newPage({hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 15) MyToolboxAndroid/0.8.0'});
+const mobileErrors=[];
+mobile.on('pageerror',e=>mobileErrors.push(e.message));
+await mobile.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<html></html>'}));
+await mobile.goto('https://collection.test/');
+await mobile.setContent(fs.readFileSync('web/index.html','utf8').replace(/<script[^>]*><\/script>/g,'').replace(/<link[^>]*>/g,''));
+await mobile.addStyleTag({content:fs.readFileSync('web/style.css','utf8')});
+await mobile.addScriptTag({content:source});
+await mobile.evaluate(()=>{
+ $('application').hidden=false;
+ db={version:UI_VERSION,settings:{columns:['model','inv'],custom_fields:[],options:{},views:[]},catalog:[],repairs:[],trash:[],records:[
+  {id:'m',kind:'phone',brand:'Nokia',model:'6500 Slide',custom:{},photos:[],instances:[{id:'u',inv:'1',state:'Ispravan',condition:'U kolekciji',price:40,currency:'KM',photos:[]}]}
+ ]};
+ api=async()=>[];
+ setCollectionLayout('units');
+});
+const reachable=async selector=>{
+ const button=mobile.locator(selector).first();
+ await button.waitFor({state:'visible'});
+ assert.ok(await button.evaluate(el=>{
+  const r=el.getBoundingClientRect();
+  return r.left>=0&&r.top>=0&&r.bottom<=innerHeight+1&&r.right<=innerWidth+1&&
+   (r.right<=innerWidth-56||r.top>=54)&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+ }),selector+' must be reachable outside the native menu');
+ await button.tap();
+};
+for(const [width,height] of [[320,720],[393,835],[740,330],[915,412]]){
+ await mobile.setViewportSize({width,height});
+ await mobile.evaluate(()=>{scrollTo(0,0);render();});
+ assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ await reachable('#heading-add-phone');
+ await reachable('#editor .dialog-header [data-action=close-editor]');
+ for(const action of ['library-report','catalogs']){
+  await mobile.locator('.mobile-primary-nav [data-action='+action+']').tap();
+  await mobile.locator('#panel[open]').waitFor();
+  assert.equal(await mobile.locator('.mobile-primary-nav .active').count(),1);
+  assert.equal(await mobile.locator('.mobile-primary-nav [aria-current=page]').getAttribute('data-action'),action);
+  await reachable('#panel .dialog-header [data-action=close-panel]');
+ }
+ await mobile.locator('.pl-pick').first().tap();
+ await mobile.locator('#panel .pd-page').waitFor();
+ await reachable('#panel .dialog-header [data-action=close-panel]');
+}
+assert.deepEqual(mobileErrors,[]);
+await mobile.close();
+console.log('DOM: Toolbox touch navigation, native menu clearance and reachable panel headers passed.');
 // Local storage survives a page reload; a new device starts in Models.
 await page.reload();
 await page.setContent(fs.readFileSync('web/index.html','utf8').replace(/<script[^>]*><\/script>/g,'').replace(/<link[^>]*>/g,''));await page.addScriptTag({content:source});
